@@ -223,7 +223,11 @@ export default function Dashboard() {
       ? filtered.filter(
           (p) => p.status === "Scheduled" || p.status === "Published",
         )
-      : filtered;
+      : filtered.filter(
+          (p) =>
+            !p.completedAt &&
+            (p.status === "Scheduled" || p.status === "For review"),
+        );
   const published = filtered.filter((p) => p.status === "Published");
   const sum = (key: "views" | "likes" | "comments" | "shares") =>
     published.reduce((s, p) => s + (p[key] ?? 0), 0);
@@ -1297,7 +1301,7 @@ export default function Dashboard() {
                               <p className="dayempty">
                                 {view === "Published Posts"
                                   ? "No scheduled or published posts"
-                                  : "No posts planned"}
+                                  : "No scheduled or approval-pending posts"}
                               </p>
                             )}
                             {week === "2026-09-21" &&
