@@ -1,40 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSupabaseUser, supabaseRest } from "../../../lib/supabase";
-import { seedPosts, validatePost } from "../../../lib/marketing";
-
-const fields = "id,title,content_type:contentType,platform,format,owners,date,posted_time:postedTime,status,url,views,likes,comments,shares";
-
-async function requireUser(request: NextRequest) {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
-  if (!token) return { error: NextResponse.json({ error: "Login required." }, { status: 401 }) };
-  const user = await getSupabaseUser(token);
-  if (!user) return { error: NextResponse.json({ error: "Invalid login session." }, { status: 401 }) };
-  const profileResponse = await supabaseRest(`profiles?id=eq.${user.id}&select=approval_status,role`);
-  const [profile] = await profileResponse.json().catch(() => []) as Array<{ approval_status: string; role: string }>;
-  if (!profile || profile.approval_status !== "approved") return { error: NextResponse.json({ error: "This account is waiting for admin approval." }, { status: 403 }) };
-  return { user, profile };
-}
-
-async function jsonError(response: Response) {
-  const body = await response.json().catch(() => ({})) as { message?: string; hint?: string };
-  return NextResponse.json({ error: body.message ?? body.hint ?? "Supabase request failed." }, { status: 500 });
-}
-
-export async function GET(request: NextRequest) {
-  const auth = await requireUser(request); if (auth.error) return auth.error;
-  const seed = await supabaseRest("marketing_posts?on_conflict=id", { method: "POST", headers: { Prefer: "resolution=ignore-duplicates,return=minimal" }, body: JSON.stringify(seedPosts()) });
-  if (!seed.ok) return jsonError(seed);
-  const posts = await supabaseRest(`marketing_posts?select=${encodeURIComponent(fields)}&order=date.asc`);
-  if (!posts.ok) return jsonError(posts);
-  return NextResponse.json(await posts.json());
-}
-
-export async function POST(request: NextRequest) {
-  const auth = await requireUser(request); if (auth.error) return auth.error;
-  let post;
-  try { post = validatePost(await request.json()); } catch (error) { return NextResponse.json({ error: error instanceof Error ? error.message : "Invalid post." }, { status: 400 }); }
-  const saved = await supabaseRest("marketing_posts?on_conflict=id", { method: "POST", headers: { Prefer: "resolution=merge-duplicates,return=representation" }, body: JSON.stringify(post) });
-  if (!saved.ok) return jsonError(saved);
-  const [data] = await saved.json() as unknown[];
-  return NextResponse.json(data);
-}
+import { Post, seedPosts, validatePost } from "../../../lib/marketing";
+const fields="id,title,content_type:contentType,platform,format,owners,date,posted_time:postedTime,status,url,views,likes,comments,shares,assignment_date:assignmentDate,production_date:productionDate,first_draft_deadline:firstDraftDeadline,final_deadline:finalDeadline,first_draft_at:firstDraftAt,final_approved_at:finalApprovedAt,published_at:publishedAt,concept_proposal:conceptProposal,workflow_status:workflowStatus,work_type:workType,difficulty_points:difficultyPoints,is_production:isProduction,revision_count:revisionCount,delay_reason:delayReason,quality_score:qualityScore";
+function toDb(p:Post){return {id:p.id,title:p.title,content_type:p.contentType,platform:p.platform,format:p.format,owners:p.owners,date:p.date,posted_time:p.postedTime||null,status:p.status,url:p.url,views:p.views,likes:p.likes,comments:p.comments,shares:p.shares,assignment_date:p.assignmentDate||null,production_date:p.productionDate||null,first_draft_deadline:p.firstDraftDeadline||null,final_deadline:p.finalDeadline||null,first_draft_at:p.firstDraftAt||null,final_approved_at:p.finalApprovedAt||null,published_at:p.publishedAt||null,concept_proposal:p.conceptProposal,workflow_status:p.workflowStatus,work_type:p.workType,difficulty_points:p.difficultyPoints,is_production:p.isProduction,revision_count:p.revisionCount,delay_reason:p.delayReason,quality_score:p.qualityScore};}
+function fromDb(row:Record<string,unknown>):Post{return validatePost({...row,postedTime:row.postedTime??'',assignmentDate:row.assignmentDate??'',productionDate:row.productionDate??'',firstDraftDeadline:row.firstDraftDeadline??'',finalDeadline:row.finalDeadline??'',firstDraftAt:row.firstDraftAt??'',finalApprovedAt:row.finalApprovedAt??'',publishedAt:row.publishedAt??'',conceptProposal:row.conceptProposal??'',workflowStatus:row.workflowStatus??'Assigned',workType:row.workType??'Basic static',difficultyPoints:row.difficultyPoints??1,isProduction:row.isProduction??true,revisionCount:row.revisionCount??0,delayReason:row.delayReason??'',qualityScore:row.qualityScore??null});}
+async function requireUser(request:NextRequest){const token=request.headers.get("authorization")?.replace(/^Bearer\s+/i,"");if(!token)return {error:NextResponse.json({error:"Login required."},{status:401})};const user=await getSupabaseUser(token);if(!user)return {error:NextResponse.json({error:"Invalid login session."},{status:401})};const profileResponse=await supabaseRest("profiles?id=eq."+user.id+"&select=approval_status,role");const [profile]=await profileResponse.json().catch(()=>[]) as Array<{approval_status:string;role:string}>;if(!profile||profile.approval_status!=="approved")return {error:NextResponse.json({error:"This account is waiting for admin approval."},{status:403})};return {user,profile};}
+async function jsonError(response:Response){const body=await response.json().catch(()=>({})) as {message?:string;hint?:string};return NextResponse.json({error:body.message??body.hint??"Supabase request failed."},{status:500});}
+export async function GET(request:NextRequest){const auth=await requireUser(request);if(auth.error)return auth.error;const seed=await supabaseRest("marketing_posts?on_conflict=id",{method:"POST",headers:{Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify(seedPosts().map(toDb))});if(!seed.ok)return jsonError(seed);const posts=await supabaseRest("marketing_posts?select="+encodeURIComponent(fields)+"&order=date.asc");if(!posts.ok)return jsonError(posts);const rows=await posts.json() as Array<Record<string,unknown>>;return NextResponse.json(rows.map(fromDb));}
+export async function POST(request:NextRequest){const auth=await requireUser(request);if(auth.error)return auth.error;let post:Post;try{post=validatePost(await request.json());}catch(error){return NextResponse.json({error:error instanceof Error?error.message:"Invalid post."},{status:400});}const saved=await supabaseRest("marketing_posts?on_conflict=id",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=representation"},body:JSON.stringify(toDb(post))});if(!saved.ok)return jsonError(saved);const [row]=await saved.json() as Array<Record<string,unknown>>;return NextResponse.json(fromDb(row));}

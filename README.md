@@ -25,3 +25,7 @@ The first authenticated GET seeds the 35 weekly-plan records only after the loca
 
 ## Verification
 Run `npm run build` for a Vercel-compatible production build. The Supabase schema lives in `supabase/migrations/`.
+
+## Editor productivity workflow
+
+Apply `supabase/migrations/003_editor_productivity.sql` after the existing migrations. It only adds columns and indexes; existing calendar records are preserved. Production points count only original work marked **Approved** or **Published** in the workflow with a final-approval timestamp. Reposts and resizes carry zero points. The default target is six points per actual production day; task point values can be adjusted in the editor form.
