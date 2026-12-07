@@ -137,19 +137,38 @@ export async function POST(request: NextRequest) {
         raw.workflowStatus === "In production" &&
         !current.acceptedAt &&
         current.owners.includes(name);
-      if (!accepting)
+      const producing =
+        Boolean(current.acceptedAt) &&
+        current.owners.includes(name) &&
+        ["In production", "Revision"].includes(current.workflowStatus ?? "");
+      if (!accepting && !producing)
         return NextResponse.json(
           {
             error:
-              "Only an assigned editor may accept this task. All deadlines, approvals, posting, and status changes are managed by an admin.",
+              "Only the assigned editor may accept or update an active production task. All deadlines, approvals, posting, and status changes are managed by an admin.",
           },
           { status: 403 },
         );
-      raw = {
-        ...current,
-        workflowStatus: "In production",
-        acceptedAt: new Date().toISOString(),
-      };
+      raw = accepting
+        ? {
+            ...current,
+            workflowStatus: "In production",
+            acceptedAt: new Date().toISOString(),
+          }
+        : {
+            ...current,
+            title: raw.title,
+            contentType: raw.contentType,
+            platform: raw.platform,
+            format: raw.format,
+            date: raw.date,
+            postedTime: raw.postedTime,
+            caption: raw.caption,
+            assetUrl: raw.assetUrl,
+            assetType: raw.assetType,
+            coverUrl: raw.coverUrl,
+            imageTwoUrl: raw.imageTwoUrl,
+          };
     }
     if (
       raw.completedAt &&
@@ -187,6 +206,20 @@ export async function POST(request: NextRequest) {
   );
   if (!saved.ok) return jsonError(saved);
   const [data] = (await saved.json()) as Post[];
+  if (data.productQueueId) {
+    const queueStatus =
+      data.workflowStatus === "Denied"
+        ? "Denied"
+        : data.status === "Published"
+          ? "Published"
+          : data.status === "Scheduled"
+            ? "Scheduled"
+            : "For production";
+    await supabaseRest(
+      `product_posting_queue?id=eq.${encodeURIComponent(data.productQueueId)}`,
+      { method: "PATCH", body: JSON.stringify({ status: queueStatus }) },
+    );
+  }
   return NextResponse.json(normalizePost(data));
 }
 

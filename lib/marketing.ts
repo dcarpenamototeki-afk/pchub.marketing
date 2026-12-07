@@ -25,6 +25,7 @@ export type Post = {
   revisionCount?: number;
   qualityScore?: number | null;
   adminNotes?: string;
+  productQueueId?: string | null;
   id: string;
   title: string;
   contentType: string;
@@ -331,5 +332,6 @@ export function validatePost(raw: unknown): Post {
     revisionCount: nonNegative(p.revisionCount, "Revision count"),
     qualityScore,
     adminNotes: adminNotes.trim(),
+    productQueueId: p.productQueueId ?? null,
   };
 }

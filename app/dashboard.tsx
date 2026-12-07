@@ -46,6 +46,7 @@ import {
 } from "../lib/entry-details";
 const sections = [
   "Overview",
+  "Product List",
   "Production Tracking",
   "For Posting",
   "Calendar",
@@ -54,6 +55,7 @@ const sections = [
 ];
 const icons = [
   LayoutDashboard,
+  Monitor,
   Monitor,
   Link2,
   CalendarDays,
@@ -114,6 +116,15 @@ function productionKpi(
 export default function Dashboard() {
   const [view, setView] = useState("Overview"),
     [posts, setPosts] = useState<Post[]>([]),
+    [productQueue, setProductQueue] = useState<
+      Array<{
+        id: string;
+        product_text: string;
+        status: string;
+        accepted_by?: string | null;
+        post_id?: string | null;
+      }>
+    >([]),
     [staff, setStaff] = useState<string[]>(initialStaff),
     [loading, setLoading] = useState(true),
     [error, setError] = useState(""),
@@ -126,11 +137,13 @@ export default function Dashboard() {
     [saving, setSaving] = useState(false),
     [message, setMessage] = useState(""),
     [userName, setUserName] = useState(""),
+    [role, setRole] = useState(""),
     [selected, setSelected] = useState<string[]>([]),
     [notificationsOpen, setNotificationsOpen] = useState(false),
     [currentTime, setCurrentTime] = useState(() => new Date());
   const supabase = useMemo(() => getBrowserSupabaseClient(), []);
-  const isAdmin = userName.startsWith("admin@");
+  const isAdmin =
+    role === "admin" || (!hasSupabaseConfig() && userName.startsWith("admin@"));
   const [calendarReady, setCalendarReady] = useState(false),
     [mediaReady, setMediaReady] = useState(true),
     [delayReady, setDelayReady] = useState(true);
@@ -166,9 +179,10 @@ export default function Dashboard() {
         setError("");
         return;
       }
-      const [postsResponse, teamResponse] = await Promise.all([
+      const [postsResponse, teamResponse, queueResponse] = await Promise.all([
         authorizedFetch("/api/posts"),
         authorizedFetch("/api/team"),
+        authorizedFetch("/api/product-queue"),
       ]);
       setCalendarReady(postsResponse.headers.get("X-PC-Hub-Calendar") === "2");
       setMediaReady(
@@ -179,7 +193,11 @@ export default function Dashboard() {
       );
       const d = (await postsResponse.json()) as Post[] & { error?: string };
       if (!postsResponse.ok) throw Error(d.error);
-      if (teamResponse.ok) setStaff((await teamResponse.json()) as string[]);
+      if (teamResponse.ok) {
+        setStaff((await teamResponse.json()) as string[]);
+        setRole(teamResponse.headers.get("X-PC-Hub-Role") ?? "");
+      }
+      if (queueResponse.ok) setProductQueue(await queueResponse.json());
       setPosts(d);
       setError("");
     } catch (e) {
@@ -351,6 +369,23 @@ export default function Dashboard() {
         "The live API needs the calendar update before it can save media and completion.",
       );
     setPosts((prev) => [...prev.filter((p) => p.id !== d.id), d]);
+    if (d.productQueueId) {
+      const queueStatus =
+        d.workflowStatus === "Denied"
+          ? "Denied"
+          : d.status === "Published"
+            ? "Published"
+            : d.status === "Scheduled"
+              ? "Scheduled"
+              : "For production";
+      setProductQueue((items) =>
+        items.map((item) =>
+          item.id === d.productQueueId
+            ? { ...item, status: queueStatus }
+            : item,
+        ),
+      );
+    }
     return d;
   };
   const save = async (e: React.FormEvent) => {
@@ -412,6 +447,41 @@ export default function Dashboard() {
       setPending(null);
     }
   };
+  const importProducts = async () => {
+    const pasted = window.prompt(
+      "Paste product lines. Separate each product with a blank line.",
+    );
+    if (!pasted?.trim()) return;
+    const products = pasted
+      .split(/\r?\n\s*\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const response = await authorizedFetch("/api/product-queue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "import", products }),
+    });
+    if (!response.ok) {
+      const data = (await response.json()) as { error?: string };
+      window.alert(data.error ?? "Unable to add products.");
+      return;
+    }
+    await load();
+  };
+  const acceptProduct = async (id: string) => {
+    const response = await authorizedFetch("/api/product-queue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "accept", id }),
+    });
+    if (!response.ok) {
+      const data = (await response.json()) as { error?: string };
+      window.alert(data.error ?? "Unable to accept product.");
+      return;
+    }
+    await load();
+    setView("Production Tracking");
+  };
   const requiresDelay = completion
     ? completion.date <= daysBefore(today, 2)
     : false;
@@ -440,7 +510,10 @@ export default function Dashboard() {
     }
   };
   const openPost = (p: Post) => {
-    if (!isAdmin) {
+    const canEditProduction =
+      p.owners.includes(accountName(userName.split("@")[0], staff)) &&
+      ["In production", "Revision"].includes(p.workflowStatus ?? "");
+    if (!isAdmin && !canEditProduction) {
       openPreview(p);
       return;
     }
@@ -448,7 +521,13 @@ export default function Dashboard() {
     setEdit({ ...p, owners: [...p.owners] });
   };
   const openPreview = (p: Post) => setPreview({ ...p, owners: [...p.owners] });
-  const readOnly = posts.some((p) => p.id === edit?.id) && !isAdmin;
+  const readOnly =
+    posts.some((p) => p.id === edit?.id) &&
+    !isAdmin &&
+    !(
+      edit?.owners.includes(accountName(userName.split("@")[0], staff)) &&
+      ["In production", "Revision"].includes(edit.workflowStatus ?? "")
+    );
   const range =
     days[0].toLocaleDateString("en", { month: "short", day: "numeric" }) +
     " – " +
@@ -1146,6 +1225,70 @@ export default function Dashboard() {
                     )}
                   </section>
                 </>
+              )}
+              {view === "Product List" && (
+                <section className="panel">
+                  <div className="sectionhead">
+                    <div>
+                      <h2>
+                        Products for posting{" "}
+                        <span className="count">{productQueue.length}</span>
+                      </h2>
+                      <p>
+                        Admin pastes product lines here. An editor accepts one
+                        to create its production task.
+                      </p>
+                    </div>
+                    {isAdmin && (
+                      <button className="primary" onClick={importProducts}>
+                        <Plus size={18} /> Add product list
+                      </button>
+                    )}
+                  </div>
+                  <div className="tablewrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>PRODUCT</th>
+                          <th>ASSIGNED TO</th>
+                          <th>STATUS</th>
+                          <th aria-label="Action" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {productQueue.map((item) => (
+                          <tr key={item.id}>
+                            <td>{item.product_text}</td>
+                            <td>{item.accepted_by ?? "—"}</td>
+                            <td>
+                              <span
+                                className={
+                                  "badge " +
+                                  item.status.toLowerCase().replaceAll(" ", "-")
+                                }
+                              >
+                                {item.status}
+                              </span>
+                            </td>
+                            <td>
+                              {item.status === "Available" && !isAdmin && (
+                                <button
+                                  className="secondary"
+                                  onClick={() => void acceptProduct(item.id)}
+                                >
+                                  Accept
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {!productQueue.length && (
+                      <div className="empty">No products added yet.</div>
+                    )}
+                  </div>
+                </section>
               )}
               {view === "Production Tracking" && (
                 <section className="panel">
