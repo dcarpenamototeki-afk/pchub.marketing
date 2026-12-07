@@ -574,6 +574,12 @@ export default function Dashboard() {
             <th>CONTENT</th>
             <th>POSTED BY</th>
             <th>STATUS</th>
+            {view === "Production Tracking" && (
+              <>
+                <th>ADMIN ACTION</th>
+                <th>ADMIN NOTES</th>
+              </>
+            )}
             {isAdmin && <th>ACTIONS</th>}
           </tr>
         </thead>
@@ -640,6 +646,18 @@ export default function Dashboard() {
                   {p.status}
                 </span>
               </td>
+              {view === "Production Tracking" && (
+                <>
+                  <td>
+                    {p.workflowStatus === "Revision"
+                      ? "For revision"
+                      : (p.workflowStatus ?? "Assigned")}
+                  </td>
+                  <td>
+                    <small>{p.adminNotes || "—"}</small>
+                  </td>
+                </>
+              )}
               {isAdmin && (
                 <td>
                   <span className="admin-actions">
@@ -1875,10 +1893,7 @@ export default function Dashboard() {
                       files.
                     </small>
                   </fieldset>
-                  <fieldset
-                    className="asset-fields"
-                    hidden={view !== "Production Tracking"}
-                  >
+                  <fieldset className="asset-fields" hidden>
                     <legend>Production tracking</legend>
                     <div className="formgrid">
                       <label>
@@ -2065,6 +2080,74 @@ export default function Dashboard() {
                       />
                     </label>
                   </fieldset>
+                  {view === "Production Tracking" && (
+                    <fieldset className="asset-fields">
+                      <legend>Admin review</legend>
+                      {isAdmin ? (
+                        <>
+                          <label>
+                            Admin action
+                            <select
+                              value={
+                                edit.workflowStatus === "Revision"
+                                  ? "Revision"
+                                  : edit.workflowStatus === "Denied"
+                                    ? "Denied"
+                                    : edit.workflowStatus === "Approved"
+                                      ? "Approved"
+                                      : "In production"
+                              }
+                              onChange={(e) => {
+                                const workflowStatus = e.target.value;
+                                const approved = workflowStatus === "Approved";
+                                setEdit({
+                                  ...edit,
+                                  workflowStatus,
+                                  status: approved
+                                    ? "For posting"
+                                    : edit.status,
+                                  finalApprovedAt: approved
+                                    ? new Date().toISOString()
+                                    : edit.finalApprovedAt,
+                                });
+                              }}
+                            >
+                              <option value="In production">
+                                Pending review
+                              </option>
+                              <option value="Revision">For revision</option>
+                              <option value="Approved">
+                                Approve → For Posting
+                              </option>
+                              <option value="Denied">Denied</option>
+                            </select>
+                          </label>
+                          <label>
+                            Admin notes
+                            <textarea
+                              rows={4}
+                              maxLength={4000}
+                              placeholder="Give the editor clear review instructions…"
+                              value={edit.adminNotes ?? ""}
+                              onChange={(e) =>
+                                setEdit({ ...edit, adminNotes: e.target.value })
+                              }
+                            />
+                          </label>
+                        </>
+                      ) : (
+                        <div>
+                          <strong>
+                            Admin action:{" "}
+                            {edit.workflowStatus === "Revision"
+                              ? "For revision"
+                              : (edit.workflowStatus ?? "Assigned")}
+                          </strong>
+                          <p>{edit.adminNotes || "No admin notes yet."}</p>
+                        </div>
+                      )}
+                    </fieldset>
+                  )}
                   {edit.status === "Published" && (
                     <label>
                       Published post link
@@ -2196,6 +2279,19 @@ export default function Dashboard() {
                 <h3>Caption</h3>
                 <p>{preview.caption || "No caption added."}</p>
               </section>
+              {view === "Production Tracking" && (
+                <section className="caption-preview">
+                  <h3>Admin review</h3>
+                  <p>
+                    <strong>
+                      {preview.workflowStatus === "Revision"
+                        ? "For revision"
+                        : (preview.workflowStatus ?? "Assigned")}
+                    </strong>
+                  </p>
+                  <p>{preview.adminNotes || "No admin notes yet."}</p>
+                </section>
+              )}
             </div>
             <div className="formfooter preview-actions">
               {isAdmin && (

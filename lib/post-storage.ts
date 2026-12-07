@@ -1,6 +1,6 @@
 import type { Post } from "./marketing";
 export const postFields =
-  "id,title,contentType:content_type,platform,format,owners,date,postedTime:posted_time,status,url,views,likes,comments,shares,assetUrl:asset_url,assetType:asset_type,coverUrl:cover_url,imageTwoUrl:image_two_url,delayReason:delay_reason,completedAt:completed_at,caption,createdBy:created_by,createdAt:created_at,publishedAt:published_at,assignmentDate:assignment_date,acceptedAt:accepted_at,productionDate:production_date,firstDraftDeadline:first_draft_deadline,finalDeadline:final_deadline,firstDraftAt:first_draft_at,finalApprovedAt:final_approved_at,conceptProposal:concept_proposal,workflowStatus:workflow_status,workType:work_type,difficultyPoints:difficulty_points,isProduction:is_production,revisionCount:revision_count,qualityScore:quality_score";
+  "id,title,contentType:content_type,platform,format,owners,date,postedTime:posted_time,status,url,views,likes,comments,shares,assetUrl:asset_url,assetType:asset_type,coverUrl:cover_url,imageTwoUrl:image_two_url,delayReason:delay_reason,completedAt:completed_at,caption,createdBy:created_by,createdAt:created_at,publishedAt:published_at,assignmentDate:assignment_date,acceptedAt:accepted_at,productionDate:production_date,firstDraftDeadline:first_draft_deadline,finalDeadline:final_deadline,firstDraftAt:first_draft_at,finalApprovedAt:final_approved_at,conceptProposal:concept_proposal,workflowStatus:workflow_status,workType:work_type,difficultyPoints:difficulty_points,isProduction:is_production,revisionCount:revision_count,qualityScore:quality_score,adminNotes:admin_notes";
 export function postToRow(p: Post) {
   return {
     caption: p.caption ?? "",
@@ -41,6 +41,7 @@ export function postToRow(p: Post) {
     is_production: p.isProduction !== false,
     revision_count: p.revisionCount ?? 0,
     quality_score: p.qualityScore ?? null,
+    admin_notes: p.adminNotes ?? "",
   };
 }
 export function normalizePost(p: Post): Post {
@@ -78,5 +79,6 @@ export function normalizePost(p: Post): Post {
     isProduction: p.isProduction !== false,
     revisionCount: p.revisionCount ?? 0,
     qualityScore: p.qualityScore ?? null,
+    adminNotes: p.adminNotes ?? "",
   };
 }

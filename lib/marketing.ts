@@ -24,6 +24,7 @@ export type Post = {
   isProduction?: boolean;
   revisionCount?: number;
   qualityScore?: number | null;
+  adminNotes?: string;
   id: string;
   title: string;
   contentType: string;
@@ -64,6 +65,7 @@ export const workflowStatuses = [
   "Revision",
   "Approved",
   "Published",
+  "Denied",
 ];
 export const workTypes = [
   "Basic static",
@@ -297,6 +299,9 @@ export function validatePost(raw: unknown): Post {
       : nonNegative(p.qualityScore, "Quality score");
   if (qualityScore !== null && (qualityScore < 1 || qualityScore > 5))
     throw Error("Quality score must be from 1 to 5.");
+  const adminNotes = p.adminNotes ?? "";
+  if (typeof adminNotes !== "string" || adminNotes.length > 4000)
+    throw Error("Admin notes must be at most 4,000 characters.");
   return {
     ...p,
     title: p.title.trim(),
@@ -325,5 +330,6 @@ export function validatePost(raw: unknown): Post {
     isProduction,
     revisionCount: nonNegative(p.revisionCount, "Revision count"),
     qualityScore,
+    adminNotes: adminNotes.trim(),
   };
 }
