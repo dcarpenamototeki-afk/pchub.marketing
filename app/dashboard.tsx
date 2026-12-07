@@ -163,6 +163,7 @@ export default function Dashboard() {
     [userName, setUserName] = useState(""),
     [role, setRole] = useState(""),
     [selected, setSelected] = useState<string[]>([]),
+    [selectedProducts, setSelectedProducts] = useState<string[]>([]),
     [notificationsOpen, setNotificationsOpen] = useState(false),
     [currentTime, setCurrentTime] = useState(() => new Date());
   const supabase = useMemo(() => getBrowserSupabaseClient(), []);
@@ -499,12 +500,66 @@ export default function Dashboard() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "import", products }),
     });
+    const data = (await response.json()) as {
+      error?: string;
+      skipped?: number;
+    };
     if (!response.ok) {
-      const data = (await response.json()) as { error?: string };
       window.alert(data.error ?? "Unable to add products.");
       return;
     }
     await load();
+    if (data.skipped)
+      window.alert(`${data.skipped} duplicate product(s) were skipped.`);
+  };
+  const removeDuplicateProducts = async () => {
+    if (
+      !window.confirm(
+        "Remove duplicate Available products and keep the first entry?",
+      )
+    )
+      return;
+    const response = await authorizedFetch("/api/product-queue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "remove-duplicates" }),
+    });
+    const data = (await response.json()) as {
+      error?: string;
+      removed?: number;
+    };
+    if (!response.ok) {
+      window.alert(data.error ?? "Unable to remove duplicate products.");
+      return;
+    }
+    setSelectedProducts([]);
+    await load();
+    window.alert(`${data.removed ?? 0} duplicate product(s) removed.`);
+  };
+  const deleteSelectedProducts = async () => {
+    if (!selectedProducts.length) return;
+    if (
+      !window.confirm(
+        `Delete ${selectedProducts.length} selected Available product(s)?`,
+      )
+    )
+      return;
+    const response = await authorizedFetch("/api/product-queue", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids: selectedProducts }),
+    });
+    const data = (await response.json()) as {
+      error?: string;
+      removed?: number;
+    };
+    if (!response.ok) {
+      window.alert(data.error ?? "Unable to delete selected products.");
+      return;
+    }
+    setSelectedProducts([]);
+    await load();
+    window.alert(`${data.removed ?? 0} product(s) deleted.`);
   };
   const acceptProduct = async (id: string) => {
     const response = await authorizedFetch("/api/product-queue", {
@@ -1334,15 +1389,62 @@ export default function Dashboard() {
                       </p>
                     </div>
                     {isAdmin && (
-                      <button className="primary" onClick={importProducts}>
-                        <Plus size={18} /> Add product list
-                      </button>
+                      <span className="admin-actions">
+                        <button
+                          className="secondary"
+                          onClick={() => void removeDuplicateProducts()}
+                        >
+                          Remove duplicates
+                        </button>
+                        <button
+                          className="secondary"
+                          disabled={!selectedProducts.length}
+                          onClick={() => void deleteSelectedProducts()}
+                        >
+                          Delete selected ({selectedProducts.length})
+                        </button>
+                        <button className="primary" onClick={importProducts}>
+                          <Plus size={18} /> Add product list
+                        </button>
+                      </span>
                     )}
                   </div>
                   <div className="tablewrap">
                     <table>
                       <thead>
                         <tr>
+                          {isAdmin && (
+                            <th>
+                              <input
+                                aria-label="Select all available products"
+                                type="checkbox"
+                                checked={
+                                  productQueue.filter(
+                                    (item) => item.status === "Available",
+                                  ).length > 0 &&
+                                  productQueue
+                                    .filter(
+                                      (item) => item.status === "Available",
+                                    )
+                                    .every((item) =>
+                                      selectedProducts.includes(item.id),
+                                    )
+                                }
+                                onChange={(event) =>
+                                  setSelectedProducts(
+                                    event.target.checked
+                                      ? productQueue
+                                          .filter(
+                                            (item) =>
+                                              item.status === "Available",
+                                          )
+                                          .map((item) => item.id)
+                                      : [],
+                                  )
+                                }
+                              />
+                            </th>
+                          )}
                           <th>PRODUCT</th>
                           <th>ENTRY DATE</th>
                           <th>ASSIGNED TO</th>
@@ -1367,6 +1469,28 @@ export default function Dashboard() {
                             ].includes(item.status);
                           return (
                             <tr key={item.id}>
+                              {isAdmin && (
+                                <td>
+                                  {item.status === "Available" && (
+                                    <input
+                                      aria-label={`Select ${item.product_text}`}
+                                      type="checkbox"
+                                      checked={selectedProducts.includes(
+                                        item.id,
+                                      )}
+                                      onChange={(event) =>
+                                        setSelectedProducts((current) =>
+                                          event.target.checked
+                                            ? [...current, item.id]
+                                            : current.filter(
+                                                (id) => id !== item.id,
+                                              ),
+                                        )
+                                      }
+                                    />
+                                  )}
+                                </td>
+                              )}
                               <td>{item.product_text}</td>
                               <td>
                                 {new Date(item.created_at).toLocaleDateString(

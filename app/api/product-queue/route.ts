@@ -5,6 +5,8 @@ import { postToRow } from "../../../lib/post-storage";
 import type { Post } from "../../../lib/marketing";
 
 type Profile = { approval_status: string; role: string; username: string };
+const normalizedProduct = (value: string) =>
+  value.trim().toLowerCase().replace(/\s+/g, " ");
 async function auth(request: NextRequest) {
   const token = request.headers
     .get("authorization")
@@ -67,18 +69,39 @@ export async function POST(request: NextRequest) {
         { error: "Only an admin can add products." },
         { status: 403 },
       );
-    const products = [
-      ...new Set(
-        (body.products ?? [])
-          .map((value) => value.trim())
-          .filter((value) => value.length > 0 && value.length <= 2000),
-      ),
-    ];
-    if (!products.length)
+    const pastedProducts = (body.products ?? [])
+      .map((value) => value.trim())
+      .filter((value) => value.length > 0 && value.length <= 2000)
+      .filter(
+        (value, index, values) =>
+          values.findIndex(
+            (candidate) =>
+              normalizedProduct(candidate) === normalizedProduct(value),
+          ) === index,
+      );
+    if (!pastedProducts.length)
       return NextResponse.json(
         { error: "Paste at least one product." },
         { status: 400 },
       );
+    const existingResponse = await supabaseRest(
+      "product_posting_queue?archived_at=is.null&select=product_text",
+    );
+    if (!existingResponse.ok)
+      return NextResponse.json(
+        { error: "Unable to check existing products." },
+        { status: 500 },
+      );
+    const existing = new Set(
+      ((await existingResponse.json()) as Array<{ product_text: string }>).map(
+        (item) => normalizedProduct(item.product_text),
+      ),
+    );
+    const products = pastedProducts.filter(
+      (product) => !existing.has(normalizedProduct(product)),
+    );
+    const skipped = pastedProducts.length - products.length;
+    if (!products.length) return NextResponse.json({ added: [], skipped });
     const response = await supabaseRest("product_posting_queue", {
       method: "POST",
       headers: { Prefer: "return=representation" },
@@ -94,7 +117,7 @@ export async function POST(request: NextRequest) {
         { error: "Unable to add products." },
         { status: 500 },
       );
-    return NextResponse.json(await response.json());
+    return NextResponse.json({ added: await response.json(), skipped });
   }
   if (body.action === "accept" && typeof body.id === "string") {
     const team = await supabaseRest("team_members?active=eq.true&select=name");
@@ -245,5 +268,85 @@ export async function POST(request: NextRequest) {
     const [updatedRow] = (await updated.json()) as unknown[];
     return NextResponse.json(updatedRow);
   }
+  if (body.action === "remove-duplicates") {
+    if (session.profile.role !== "admin")
+      return NextResponse.json(
+        { error: "Only an admin can remove duplicates." },
+        { status: 403 },
+      );
+    const response = await supabaseRest(
+      "product_posting_queue?archived_at=is.null&status=eq.Available&select=id,product_text,created_at&order=created_at.asc",
+    );
+    if (!response.ok)
+      return NextResponse.json(
+        { error: "Unable to check duplicate products." },
+        { status: 500 },
+      );
+    const groups = new Map<
+      string,
+      Array<{ id: string; product_text: string }>
+    >();
+    for (const item of (await response.json()) as Array<{
+      id: string;
+      product_text: string;
+    }>) {
+      const key = normalizedProduct(item.product_text);
+      groups.set(key, [...(groups.get(key) ?? []), item]);
+    }
+    const ids = [...groups.values()].flatMap((items) =>
+      items.slice(1).map((item) => item.id),
+    );
+    if (!ids.length) return NextResponse.json({ removed: 0 });
+    const removed = await supabaseRest(
+      `product_posting_queue?id=in.(${ids.join(",")})&status=eq.Available&archived_at=is.null`,
+      { method: "DELETE", headers: { Prefer: "return=representation" } },
+    );
+    if (!removed.ok)
+      return NextResponse.json(
+        { error: "Unable to remove duplicate products." },
+        { status: 500 },
+      );
+    return NextResponse.json({
+      removed: ((await removed.json()) as unknown[]).length,
+    });
+  }
   return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
+}
+
+export async function DELETE(request: NextRequest) {
+  const session = await auth(request);
+  if (session.error) return session.error;
+  if (session.profile.role !== "admin")
+    return NextResponse.json(
+      { error: "Only an admin can delete products." },
+      { status: 403 },
+    );
+  const body = (await request.json().catch(() => null)) as {
+    ids?: string[];
+  } | null;
+  const ids = [...new Set(body?.ids ?? [])].filter((id) =>
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      id,
+    ),
+  );
+  if (!ids.length || ids.length > 200)
+    return NextResponse.json(
+      { error: "Select between 1 and 200 available products." },
+      { status: 400 },
+    );
+  const removed = await supabaseRest(
+    `product_posting_queue?id=in.(${ids.join(",")})&status=eq.Available&archived_at=is.null`,
+    { method: "DELETE", headers: { Prefer: "return=representation" } },
+  );
+  if (!removed.ok)
+    return NextResponse.json(
+      {
+        error:
+          "Only available products without production tasks can be deleted.",
+      },
+      { status: 500 },
+    );
+  return NextResponse.json({
+    removed: ((await removed.json()) as unknown[]).length,
+  });
 }
