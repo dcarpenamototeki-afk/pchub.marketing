@@ -66,6 +66,20 @@ const icons = [
   Users,
 ];
 const navEmojis = ["🏠", "📦", "📊", "🎬", "📤", "📅", "📈", "👥"];
+const reportMonths = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 const fmt = (n: number) =>
   new Intl.NumberFormat("en", {
     notation: "compact",
@@ -81,7 +95,7 @@ function Avatar({ name }: { name: string }) {
 function Platform({ name }: { name: string }) {
   return (
     <span className={"platform " + name.toLowerCase()}>
-      {name === "Facebook" ? "f" : "♪"}
+      {name === "Facebook" ? "f" : name === "Instagram" ? "◎" : "♪"}
     </span>
   );
 }
@@ -156,6 +170,11 @@ export default function Dashboard() {
     [error, setError] = useState(""),
     [platform, setPlatform] = useState("All platforms"),
     [person, setPerson] = useState("All members"),
+    [taskCategory, setTaskCategory] = useState("Informative"),
+    [reportYear, setReportYear] = useState(() =>
+      Math.max(2026, new Date().getFullYear()),
+    ),
+    [downloadingMonth, setDownloadingMonth] = useState<number | null>(null),
     [query, setQuery] = useState(""),
     [week, setWeek] = useState(() => mondayOfWeek(manilaDate())),
     [edit, setEdit] = useState<Post | null>(null),
@@ -330,12 +349,12 @@ export default function Dashboard() {
     d.setDate(d.getDate() + n * 7);
     setWeek(d.toISOString().slice(0, 10));
   };
-  const newPost = (date = week) => {
+  const newPost = (date = week, contentType = "Informative") => {
     setMessage("");
     setEdit({
       id: crypto.randomUUID(),
       title: "",
-      contentType: "Entertainment",
+      contentType,
       platform: "Facebook",
       format: "Reel",
       owners: [accountName(userName.split("@")[0], staff)],
@@ -625,6 +644,30 @@ export default function Dashboard() {
     }
     await load();
     setView("Monthly Report");
+  };
+  const downloadMonthlyReport = async (month: number) => {
+    setDownloadingMonth(month);
+    try {
+      const response = await authorizedFetch(
+        `/api/reports/monthly?year=${reportYear}&month=${month}`,
+      );
+      if (!response.ok) {
+        const data = (await response.json()) as { error?: string };
+        throw Error(data.error ?? "Unable to download the report.");
+      }
+      const blob = await response.blob();
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      link.download = `PC-Hub-Marketing-${reportYear}-${String(month).padStart(2, "0")}.xls`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(link.href);
+    } catch (error) {
+      window.alert((error as Error).message);
+    } finally {
+      setDownloadingMonth(null);
+    }
   };
   const requiresDelay = completion
     ? completion.date <= daysBefore(today, 2)
@@ -1074,13 +1117,24 @@ export default function Dashboard() {
               </p>
             </div>
             {view === "Production Tracking" && isAdmin && (
-              <button
-                className="primary"
-                onClick={() => newPost(week)}
-                disabled={loading || !!error}
-              >
-                <Plus size={18} /> Create production task
-              </button>
+              <div className="task-generator">
+                <select
+                  aria-label="Content category for new production task"
+                  value={taskCategory}
+                  onChange={(event) => setTaskCategory(event.target.value)}
+                >
+                  {contentTypes.map((category) => (
+                    <option key={category}>{category}</option>
+                  ))}
+                </select>
+                <button
+                  className="primary"
+                  onClick={() => newPost(week, taskCategory)}
+                  disabled={loading || !!error}
+                >
+                  <Plus size={18} /> Generate task
+                </button>
+              </div>
             )}
             {view === "Monthly Report" && isAdmin && (
               <button className="primary" onClick={generateMonthlyReport}>
@@ -1107,9 +1161,11 @@ export default function Dashboard() {
                     value={platform}
                     onChange={(e) => setPlatform(e.target.value)}
                   >
-                    {["All platforms", "Facebook", "TikTok"].map((x) => (
-                      <option key={x}>{x}</option>
-                    ))}
+                    {["All platforms", "Facebook", "TikTok", "Instagram"].map(
+                      (x) => (
+                        <option key={x}>{x}</option>
+                      ),
+                    )}
                   </select>
                   <select
                     aria-label="Member filter"
@@ -1206,7 +1262,7 @@ export default function Dashboard() {
                         <span className="pill">Manual tracking</span>
                       </div>
                       <div className="latestgrid">
-                        {["Facebook", "TikTok"].map((channel) => {
+                        {["Facebook", "TikTok", "Instagram"].map((channel) => {
                           const latest = posts
                             .filter(
                               (p) =>
@@ -1932,6 +1988,77 @@ export default function Dashboard() {
                       included in the three-person team.
                     </small>
                   </div>
+                  <section className="panel monthly-downloads">
+                    <div className="sectionhead">
+                      <div>
+                        <h2>Monthly reporting</h2>
+                        <p>
+                          Download the actual posts for any month as an Excel
+                          file. A new year table is available automatically.
+                        </p>
+                      </div>
+                      <select
+                        aria-label="Monthly report year"
+                        value={reportYear}
+                        onChange={(event) =>
+                          setReportYear(Number(event.target.value))
+                        }
+                      >
+                        {Array.from(
+                          {
+                            length: Math.max(
+                              1,
+                              new Date().getFullYear() - 2026 + 1,
+                            ),
+                          },
+                          (_, index) => 2026 + index,
+                        ).map((year) => (
+                          <option key={year}>{year}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="tablewrap">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th>MONTH</th>
+                            <th>POSTS IN CALENDAR</th>
+                            <th>DOWNLOAD</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {reportMonths.map((monthName, index) => {
+                            const month = index + 1;
+                            const monthKey = `${reportYear}-${String(month).padStart(2, "0")}`;
+                            const count = posts.filter((post) =>
+                              post.date.startsWith(monthKey),
+                            ).length;
+                            return (
+                              <tr key={monthName}>
+                                <td>
+                                  {monthName} {reportYear}
+                                </td>
+                                <td>{count}</td>
+                                <td>
+                                  <button
+                                    className="secondary"
+                                    disabled={downloadingMonth === month}
+                                    onClick={() =>
+                                      void downloadMonthlyReport(month)
+                                    }
+                                  >
+                                    {downloadingMonth === month
+                                      ? "Preparing…"
+                                      : "Download Excel"}
+                                  </button>
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </section>
                 </>
               )}
               {view === "Analytics" && (
@@ -1974,7 +2101,7 @@ export default function Dashboard() {
                         <span className="pill">Selected week</span>
                       </div>
                       <div className="barplot">
-                        {["Facebook", "TikTok"].map((c) => {
+                        {["Facebook", "TikTok", "Instagram"].map((c) => {
                           const rows = published.filter(
                             (p) => p.platform === c && p.views !== null,
                           );
@@ -2267,7 +2394,7 @@ export default function Dashboard() {
                           setEdit({ ...edit, platform: e.target.value })
                         }
                       >
-                        {["Facebook", "TikTok"].map((x) => (
+                        {["Facebook", "TikTok", "Instagram"].map((x) => (
                           <option key={x}>{x}</option>
                         ))}
                       </select>
@@ -2662,7 +2789,7 @@ export default function Dashboard() {
                       Published post link
                       <input
                         type="url"
-                        placeholder="Paste the Facebook or TikTok link"
+                        placeholder="Paste the Facebook, TikTok, or Instagram link"
                         value={edit.url}
                         onChange={(e) =>
                           setEdit({ ...edit, url: e.target.value })
@@ -2913,7 +3040,9 @@ export default function Dashboard() {
                 placeholder={
                   completion?.platform === "TikTok"
                     ? "https://www.tiktok.com/…"
-                    : "https://www.facebook.com/…"
+                    : completion?.platform === "Instagram"
+                      ? "https://www.instagram.com/…"
+                      : "https://www.facebook.com/…"
                 }
                 disabled={!!pending}
               />

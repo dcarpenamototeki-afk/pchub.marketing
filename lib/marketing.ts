@@ -51,6 +51,11 @@ export const statuses = [
   "Published",
 ];
 export const contentTypes = [
+  "Informative",
+  "Showcase",
+  "Shared post",
+  "Dealer post",
+  "Dealership post",
   "Entertainment",
   "Product showcase",
   "Educational",
@@ -203,7 +208,7 @@ export function validatePost(raw: unknown): Post {
   )
     throw Error("Enter a title (up to 200 characters).");
   if (
-    !["Facebook", "TikTok"].includes(p.platform) ||
+    !["Facebook", "TikTok", "Instagram"].includes(p.platform) ||
     !["Main output", "Reel", "Static"].includes(p.format) ||
     !statuses.includes(p.status) ||
     !contentTypes.includes(p.contentType)
@@ -233,7 +238,9 @@ export function validatePost(raw: unknown): Post {
     const hosts =
       p.platform === "Facebook"
         ? ["facebook.com", "www.facebook.com", "m.facebook.com", "fb.watch"]
-        : ["tiktok.com", "www.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"];
+        : p.platform === "TikTok"
+          ? ["tiktok.com", "www.tiktok.com", "vm.tiktok.com", "vt.tiktok.com"]
+          : ["instagram.com", "www.instagram.com"];
     if (u.protocol !== "https:" || !hosts.includes(u.hostname))
       throw Error("Use an HTTPS link from the selected platform.");
   }
