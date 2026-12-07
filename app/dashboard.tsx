@@ -64,6 +64,7 @@ const icons = [
   ChartNoAxesCombined,
   Users,
 ];
+const navEmojis = ["🏠", "📦", "📊", "🎬", "📤", "📅", "📈", "👥"];
 const fmt = (n: number) =>
   new Intl.NumberFormat("en", {
     notation: "compact",
@@ -929,7 +930,6 @@ export default function Dashboard() {
         <p className="navlabel">WORKSPACE</p>
         <nav>
           {sections.map((s, i) => {
-            const Icon = icons[i];
             return (
               <button
                 key={s}
@@ -939,7 +939,9 @@ export default function Dashboard() {
                   setQuery("");
                 }}
               >
-                <Icon size={19} />
+                <span className="navemoji" aria-hidden="true">
+                  {navEmojis[i]}
+                </span>
                 {s}
                 {s === "Posting Monitoring" && (
                   <span className="navcount">{posts.length}</span>
