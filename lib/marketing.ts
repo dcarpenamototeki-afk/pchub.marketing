@@ -1,5 +1,6 @@
 import { validateAssetLink } from "./assets";
 export type Post = {
+  selfService?: boolean;
   caption?: string;
   createdBy?: string | null;
   createdAt?: string | null;

@@ -237,3 +237,23 @@ select:focus-visible {
 .register-link:hover {
   color: #fff;
 }
+.employee-posting-tool {
+  margin-bottom: 24px;
+}
+.employee-tool-fields {
+  display: flex;
+  align-items: end;
+  gap: 14px;
+  padding: 0 22px 22px;
+  flex-wrap: wrap;
+}
+.employee-tool-fields label {
+  display: grid;
+  gap: 7px;
+  min-width: 180px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.employee-tool-fields select {
+  width: 100%;
+}

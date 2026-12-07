@@ -127,48 +127,67 @@ export async function POST(request: NextRequest) {
     );
     const name = accountName(auth.profile.username, names);
     if (auth.profile.role !== "admin") {
-      if (!current)
-        return NextResponse.json(
-          { error: "Only an admin can create production tasks." },
-          { status: 403 },
-        );
-      const accepting =
-        current.workflowStatus === "Assigned" &&
-        raw.workflowStatus === "In production" &&
-        !current.acceptedAt &&
-        current.owners.includes(name);
-      const producing =
-        Boolean(current.acceptedAt) &&
-        current.owners.includes(name) &&
-        ["In production", "Revision"].includes(current.workflowStatus ?? "");
-      if (!accepting && !producing)
-        return NextResponse.json(
-          {
-            error:
-              "Only the assigned editor may accept or update an active production task. All deadlines, approvals, posting, and status changes are managed by an admin.",
-          },
-          { status: 403 },
-        );
-      raw = accepting
-        ? {
-            ...current,
-            workflowStatus: "In production",
-            acceptedAt: new Date().toISOString(),
-          }
-        : {
-            ...current,
-            title: raw.title,
-            contentType: raw.contentType,
-            platform: raw.platform,
-            format: raw.format,
-            date: raw.date,
-            postedTime: raw.postedTime,
-            caption: raw.caption,
-            assetUrl: raw.assetUrl,
-            assetType: raw.assetType,
-            coverUrl: raw.coverUrl,
-            imageTwoUrl: raw.imageTwoUrl,
-          };
+      if (!current) {
+        if (raw.selfService !== true || !names.includes(name))
+          return NextResponse.json(
+            { error: "Use Employee Posting Tool to create your own task." },
+            { status: 403 },
+          );
+        raw = {
+          ...raw,
+          owners: [name],
+          status: "Planned",
+          url: "",
+          views: null,
+          likes: null,
+          comments: null,
+          shares: null,
+          completedAt: null,
+          workflowStatus: "In production",
+          acceptedAt: new Date().toISOString(),
+          finalApprovedAt: "",
+          qualityScore: null,
+          adminNotes: "",
+        };
+      } else {
+        const accepting =
+          current.workflowStatus === "Assigned" &&
+          raw.workflowStatus === "In production" &&
+          !current.acceptedAt &&
+          current.owners.includes(name);
+        const producing =
+          Boolean(current.acceptedAt) &&
+          current.owners.includes(name) &&
+          ["In production", "Revision"].includes(current.workflowStatus ?? "");
+        if (!accepting && !producing)
+          return NextResponse.json(
+            {
+              error:
+                "Only the assigned editor may accept or update an active production task. All deadlines, approvals, posting, and status changes are managed by an admin.",
+            },
+            { status: 403 },
+          );
+        raw = accepting
+          ? {
+              ...current,
+              workflowStatus: "In production",
+              acceptedAt: new Date().toISOString(),
+            }
+          : {
+              ...current,
+              title: raw.title,
+              contentType: raw.contentType,
+              platform: raw.platform,
+              format: raw.format,
+              date: raw.date,
+              postedTime: raw.postedTime,
+              caption: raw.caption,
+              assetUrl: raw.assetUrl,
+              assetType: raw.assetType,
+              coverUrl: raw.coverUrl,
+              imageTwoUrl: raw.imageTwoUrl,
+            };
+      }
     }
     if (
       raw.completedAt &&

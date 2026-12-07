@@ -48,7 +48,7 @@ import {
 const sections = [
   "Overview",
   "Product List",
-  "Monthly Report",
+  "Employee Posting Tool",
   "Production Tracking",
   "For Posting",
   "Calendar",
@@ -58,14 +58,14 @@ const sections = [
 const icons = [
   LayoutDashboard,
   Monitor,
-  ChartNoAxesCombined,
+  Users,
   Monitor,
   Link2,
   CalendarDays,
   ChartNoAxesCombined,
   Users,
 ];
-const navEmojis = ["🏠", "📦", "📊", "🎬", "📤", "📅", "📈", "👥"];
+const navEmojis = ["🏠", "📦", "🛠️", "🎬", "📤", "📅", "📈", "👥"];
 const reportMonths = [
   "January",
   "February",
@@ -171,6 +171,8 @@ export default function Dashboard() {
     [platform, setPlatform] = useState("All platforms"),
     [person, setPerson] = useState("All members"),
     [taskCategory, setTaskCategory] = useState("Informative"),
+    [taskPlatform, setTaskPlatform] = useState("Facebook"),
+    [taskOwner, setTaskOwner] = useState(""),
     [reportYear, setReportYear] = useState(() =>
       Math.max(2026, new Date().getFullYear()),
     ),
@@ -349,15 +351,21 @@ export default function Dashboard() {
     d.setDate(d.getDate() + n * 7);
     setWeek(d.toISOString().slice(0, 10));
   };
-  const newPost = (date = week, contentType = "Informative") => {
+  const newPost = (
+    date = week,
+    contentType = "Informative",
+    taskPlatform = "Facebook",
+    owner = accountName(userName.split("@")[0], staff),
+    selfService = false,
+  ) => {
     setMessage("");
     setEdit({
       id: crypto.randomUUID(),
       title: "",
       contentType,
-      platform: "Facebook",
+      platform: taskPlatform,
       format: "Reel",
-      owners: [accountName(userName.split("@")[0], staff)],
+      owners: [owner],
       caption: "",
       date,
       assetUrl: "",
@@ -380,12 +388,14 @@ export default function Dashboard() {
       firstDraftAt: "",
       finalApprovedAt: "",
       conceptProposal: "",
-      workflowStatus: "Assigned",
+      workflowStatus: selfService ? "In production" : "Assigned",
       workType: "Basic static",
       difficultyPoints: 1,
       isProduction: true,
       revisionCount: 0,
       qualityScore: null,
+      acceptedAt: selfService ? new Date().toISOString() : null,
+      selfService,
     });
   };
   const persist = async (raw: Post) => {
@@ -1116,31 +1126,6 @@ export default function Dashboard() {
                               : "Keep every post moving from the plan to publication."}
               </p>
             </div>
-            {view === "Production Tracking" && isAdmin && (
-              <div className="task-generator">
-                <select
-                  aria-label="Content category for new production task"
-                  value={taskCategory}
-                  onChange={(event) => setTaskCategory(event.target.value)}
-                >
-                  {contentTypes.map((category) => (
-                    <option key={category}>{category}</option>
-                  ))}
-                </select>
-                <button
-                  className="primary"
-                  onClick={() => newPost(week, taskCategory)}
-                  disabled={loading || !!error}
-                >
-                  <Plus size={18} /> Generate task
-                </button>
-              </div>
-            )}
-            {view === "Monthly Report" && isAdmin && (
-              <button className="primary" onClick={generateMonthlyReport}>
-                <Plus size={18} /> Generate monthly report
-              </button>
-            )}
           </div>
           <div className="toolbar">
             <div className="weekpicker">
@@ -1609,6 +1594,83 @@ export default function Dashboard() {
                     {!productQueue.length && (
                       <div className="empty">No products added yet.</div>
                     )}
+                  </div>
+                </section>
+              )}
+              {view === "Employee Posting Tool" && (
+                <section className="panel employee-posting-tool">
+                  <div className="sectionhead">
+                    <div>
+                      <h2>Employee Posting Tool</h2>
+                      <p>
+                        Start a non-product post, fill in the details, and it
+                        will appear in Production Tracking.
+                      </p>
+                    </div>
+                    <span className="pill">
+                      {isAdmin ? "Admin assignment" : "My production task"}
+                    </span>
+                  </div>
+                  <div className="employee-tool-fields">
+                    <label>
+                      What are you posting?
+                      <select
+                        value={taskCategory}
+                        onChange={(event) =>
+                          setTaskCategory(event.target.value)
+                        }
+                      >
+                        {contentTypes.map((category) => (
+                          <option key={category}>{category}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Platform
+                      <select
+                        value={taskPlatform}
+                        onChange={(event) =>
+                          setTaskPlatform(event.target.value)
+                        }
+                      >
+                        {["Facebook", "TikTok", "Instagram"].map((name) => (
+                          <option key={name}>{name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    {isAdmin && (
+                      <label>
+                        Assigned editor
+                        <select
+                          value={taskOwner || staff[0] || ""}
+                          onChange={(event) => setTaskOwner(event.target.value)}
+                        >
+                          {staff.map((name) => (
+                            <option key={name}>{name}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+                    <button
+                      className="primary"
+                      disabled={
+                        loading || !!error || (isAdmin && !staff.length)
+                      }
+                      onClick={() =>
+                        newPost(
+                          week,
+                          taskCategory,
+                          taskPlatform,
+                          isAdmin
+                            ? taskOwner || staff[0]
+                            : accountName(userName.split("@")[0], staff),
+                          !isAdmin,
+                        )
+                      }
+                    >
+                      <Plus size={18} />{" "}
+                      {isAdmin ? "Generate task" : "Create my task"}
+                    </button>
                   </div>
                 </section>
               )}
