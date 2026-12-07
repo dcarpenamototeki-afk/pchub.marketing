@@ -257,3 +257,23 @@ select:focus-visible {
 .employee-tool-fields select {
   width: 100%;
 }
+.analytics-monthly-downloads {
+  width: min(560px, 50%);
+  margin: 0 0 24px;
+}
+.analytics-monthly-downloads .sectionhead {
+  padding: 15px 18px;
+}
+.analytics-monthly-downloads th,
+.analytics-monthly-downloads td {
+  padding: 9px 14px;
+}
+.analytics-monthly-downloads .secondary {
+  padding: 6px 9px;
+  font-size: 12px;
+}
+@media (max-width: 760px) {
+  .analytics-monthly-downloads {
+    width: 100%;
+  }
+}

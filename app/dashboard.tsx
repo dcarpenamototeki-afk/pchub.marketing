@@ -48,7 +48,6 @@ import {
 const sections = [
   "Overview",
   "Product List",
-  "Employee Posting Tool",
   "Production Tracking",
   "For Posting",
   "Calendar",
@@ -58,14 +57,13 @@ const sections = [
 const icons = [
   LayoutDashboard,
   Monitor,
-  Users,
   Monitor,
   Link2,
   CalendarDays,
   ChartNoAxesCombined,
   Users,
 ];
-const navEmojis = ["🏠", "📦", "🛠️", "🎬", "📤", "📅", "📈", "👥"];
+const navEmojis = ["🏠", "📦", "🎬", "📤", "📅", "📈", "👥"];
 const reportMonths = [
   "January",
   "February",
@@ -1597,7 +1595,7 @@ export default function Dashboard() {
                   </div>
                 </section>
               )}
-              {view === "Employee Posting Tool" && (
+              {view === "Production Tracking" && (
                 <section className="panel employee-posting-tool">
                   <div className="sectionhead">
                     <div>
@@ -2050,14 +2048,28 @@ export default function Dashboard() {
                       included in the three-person team.
                     </small>
                   </div>
-                  <section className="panel monthly-downloads">
+                </>
+              )}
+              {view === "Analytics" && (
+                <>
+                  <div className="notice">
+                    <Link2 size={18} />
+                    <div>
+                      <strong>
+                        Manual analytics · automatic sync not connected
+                      </strong>
+                      <span>
+                        Record metrics on published posts. Missing values are
+                        excluded; no platform data is being pulled
+                        automatically.
+                      </span>
+                    </div>
+                  </div>
+                  <section className="panel monthly-downloads analytics-monthly-downloads">
                     <div className="sectionhead">
                       <div>
                         <h2>Monthly reporting</h2>
-                        <p>
-                          Download the actual posts for any month as an Excel
-                          file. A new year table is available automatically.
-                        </p>
+                        <p>Download a monthly Excel report.</p>
                       </div>
                       <select
                         aria-label="Monthly report year"
@@ -2084,8 +2096,8 @@ export default function Dashboard() {
                         <thead>
                           <tr>
                             <th>MONTH</th>
-                            <th>POSTS IN CALENDAR</th>
-                            <th>DOWNLOAD</th>
+                            <th>POSTS</th>
+                            <th>FILE</th>
                           </tr>
                         </thead>
                         <tbody>
@@ -2097,9 +2109,7 @@ export default function Dashboard() {
                             ).length;
                             return (
                               <tr key={monthName}>
-                                <td>
-                                  {monthName} {reportYear}
-                                </td>
+                                <td>{monthName}</td>
                                 <td>{count}</td>
                                 <td>
                                   <button
@@ -2109,9 +2119,7 @@ export default function Dashboard() {
                                       void downloadMonthlyReport(month)
                                     }
                                   >
-                                    {downloadingMonth === month
-                                      ? "Preparing…"
-                                      : "Download Excel"}
+                                    {downloadingMonth === month ? "…" : "Excel"}
                                   </button>
                                 </td>
                               </tr>
@@ -2121,23 +2129,6 @@ export default function Dashboard() {
                       </table>
                     </div>
                   </section>
-                </>
-              )}
-              {view === "Analytics" && (
-                <>
-                  <div className="notice">
-                    <Link2 size={18} />
-                    <div>
-                      <strong>
-                        Manual analytics · automatic sync not connected
-                      </strong>
-                      <span>
-                        Record metrics on published posts. Missing values are
-                        excluded; no platform data is being pulled
-                        automatically.
-                      </span>
-                    </div>
-                  </div>
                   <div className="statusgrid">
                     {(["views", "likes", "comments", "shares"] as const).map(
                       (k) => (
