@@ -1,6 +1,7 @@
 -- Safe additive migration: no existing calendar records are deleted or rewritten.
 alter table public.marketing_posts
   add column if not exists assignment_date date,
+  add column if not exists accepted_at timestamptz,
   add column if not exists production_date date,
   add column if not exists first_draft_deadline timestamptz,
   add column if not exists final_deadline timestamptz,
@@ -22,3 +23,4 @@ do $$ begin alter table public.marketing_posts add constraint marketing_revision
 do $$ begin alter table public.marketing_posts add constraint marketing_quality_score_check check (quality_score is null or quality_score between 1 and 5); exception when duplicate_object then null; end $$;
 create index if not exists marketing_posts_production_date_idx on public.marketing_posts (production_date);
 create index if not exists marketing_posts_workflow_status_idx on public.marketing_posts (workflow_status);
+create index if not exists marketing_posts_accepted_at_idx on public.marketing_posts (accepted_at);

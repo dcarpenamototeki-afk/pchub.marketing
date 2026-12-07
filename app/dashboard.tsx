@@ -46,15 +46,17 @@ import {
 } from "../lib/entry-details";
 const sections = [
   "Overview",
+  "Production Tracking",
+  "For Posting",
   "Calendar",
-  "Published Posts",
   "Analytics",
   "Team KPI",
 ];
 const icons = [
   LayoutDashboard,
-  CalendarDays,
+  Monitor,
   Link2,
+  CalendarDays,
   ChartNoAxesCombined,
   Users,
 ];
@@ -77,11 +79,37 @@ function Platform({ name }: { name: string }) {
     </span>
   );
 }
-function productionKpi(posts: Post[], name: string, start: string, end: string) {
-  const approved = posts.filter((post) => post.owners.includes(name) && post.productionDate && post.productionDate >= start && post.productionDate <= end && isApprovedProduction(post));
+function productionKpi(
+  posts: Post[],
+  name: string,
+  start: string,
+  end: string,
+) {
+  const approved = posts.filter(
+    (post) =>
+      post.owners.includes(name) &&
+      post.productionDate &&
+      post.productionDate >= start &&
+      post.productionDate <= end &&
+      isApprovedProduction(post),
+  );
   const workingDays = new Set(approved.map((post) => post.productionDate)).size;
-  const scored = approved.filter((post) => post.qualityScore !== null && post.qualityScore !== undefined);
-  return { points: approved.reduce((total, post) => total + (post.difficultyPoints ?? 0), 0), target: workingDays * DAILY_POINT_TARGET, workingDays, approved: approved.length, quality: scored.length ? scored.reduce((total, post) => total + (post.qualityScore ?? 0), 0) / scored.length : null };
+  const scored = approved.filter(
+    (post) => post.qualityScore !== null && post.qualityScore !== undefined,
+  );
+  return {
+    points: approved.reduce(
+      (total, post) => total + (post.difficultyPoints ?? 0),
+      0,
+    ),
+    target: workingDays * DAILY_POINT_TARGET,
+    workingDays,
+    approved: approved.length,
+    quality: scored.length
+      ? scored.reduce((total, post) => total + (post.qualityScore ?? 0), 0) /
+        scored.length
+      : null,
+  };
 }
 export default function Dashboard() {
   const [view, setView] = useState("Overview"),
@@ -218,16 +246,17 @@ export default function Dashboard() {
       (person === "All members" || p.owners.includes(person)) &&
       p.title.toLowerCase().includes(query.toLowerCase()),
   );
+  const productionTasks = filtered.filter(
+    (p) => !["Approved", "Published"].includes(p.workflowStatus ?? ""),
+  );
   const boardPosts =
-    view === "Published Posts"
+    view === "For Posting"
       ? filtered.filter(
-          (p) => p.status === "Scheduled" || p.status === "Published",
-        )
-      : filtered.filter(
           (p) =>
-            !p.completedAt &&
-            (p.status === "Scheduled" || p.status === "For review"),
-        );
+            ["Approved", "Published"].includes(p.workflowStatus ?? "") &&
+            !["Scheduled", "Published"].includes(p.status),
+        )
+      : filtered.filter((p) => p.status === "Scheduled" && !p.completedAt);
   const published = filtered.filter((p) => p.status === "Published");
   const sum = (key: "views" | "likes" | "comments" | "shares") =>
     published.reduce((s, p) => s + (p[key] ?? 0), 0);
@@ -351,6 +380,10 @@ export default function Dashboard() {
   };
   const markScheduled = async (post: Post) => {
     if (pending) return;
+    if (!post.postedTime) {
+      window.alert("Set a posting time before scheduling this post.");
+      return;
+    }
     setPending(post.id);
     try {
       await persist({ ...post, status: "Scheduled" });
@@ -366,6 +399,18 @@ export default function Dashboard() {
     setPublishedLink(post.url ?? "");
     setDelayReason(post.delayReason ?? "");
     setCompletionError("");
+  };
+  const acceptTask = async (post: Post) => {
+    if (pending) return;
+    setPending(post.id);
+    try {
+      await persist({ ...post, workflowStatus: "In production" });
+      setPreview(null);
+    } catch (e) {
+      window.alert((e as Error).message);
+    } finally {
+      setPending(null);
+    }
   };
   const requiresDelay = completion
     ? completion.date <= daysBefore(today, 2)
@@ -771,24 +816,28 @@ export default function Dashboard() {
               <p>
                 {view === "Overview"
                   ? "Plan the content. Keep the team aligned. Track what matters."
-                  : view === "Calendar"
-                    ? "A shared content plan for every channel and every teammate."
-                    : view === "Published Posts"
-                      ? "Submit live post links and keep published content separate from scheduled work."
-                      : view === "Analytics"
-                        ? "Performance from published posts and manually recorded metrics."
-                        : view === "Team KPI"
-                          ? "Weekly delivery against each teammate’s assigned posts."
-                          : "Keep every post moving from the plan to publication."}
+                  : view === "Production Tracking"
+                    ? "Admin assigns work and deadlines; editors accept their own tasks."
+                    : view === "For Posting"
+                      ? "Approved work awaits an admin posting date, time, and schedule."
+                      : view === "Calendar"
+                        ? "Scheduled posts only. Published work stays in analytics and history."
+                        : view === "Analytics"
+                          ? "Performance from published posts and manually recorded metrics."
+                          : view === "Team KPI"
+                            ? "Weekly delivery against each teammate’s assigned posts."
+                            : "Keep every post moving from the plan to publication."}
               </p>
             </div>
-            <button
-              className="primary"
-              onClick={() => newPost(isAdmin ? week : today)}
-              disabled={loading || !!error}
-            >
-              <Plus size={18} /> Add post
-            </button>
+            {view === "Production Tracking" && isAdmin && (
+              <button
+                className="primary"
+                onClick={() => newPost(week)}
+                disabled={loading || !!error}
+              >
+                <Plus size={18} /> Create production task
+              </button>
+            )}
           </div>
           <div className="toolbar">
             <div className="weekpicker">
@@ -849,52 +898,54 @@ export default function Dashboard() {
               {view === "Overview" && (
                 <>
                   <div className="quickgrid">
-                    {["Calendar", "Analytics", "Team KPI"].map((s, i) => {
-                      const Icon = icons[i + 1];
-                      return (
-                        <button
-                          className={"quick q" + i}
-                          key={s}
-                          onClick={() => setView(s)}
-                        >
-                          <div className="quicktop">
-                            <span className="quickicon">
-                              <Icon size={21} />
-                            </span>
-                            <ArrowUpRight size={18} />
-                          </div>
-                          <h3>{s}</h3>
-                          <div className="quickvalue">
-                            {i === 0
-                              ? filtered.length
-                              : i === 1
-                                ? published.some((p) => p.views !== null)
-                                  ? fmt(sum("views"))
-                                  : "—"
-                                : "03"}
-                            <small>
+                    {["Production Tracking", "For Posting", "Calendar"].map(
+                      (s, i) => {
+                        const Icon = icons[sections.indexOf(s)];
+                        return (
+                          <button
+                            className={"quick q" + i}
+                            key={s}
+                            onClick={() => setView(s)}
+                          >
+                            <div className="quicktop">
+                              <span className="quickicon">
+                                <Icon size={21} />
+                              </span>
+                              <ArrowUpRight size={18} />
+                            </div>
+                            <h3>{s}</h3>
+                            <div className="quickvalue">
+                              {i === 0
+                                ? productionTasks.length
+                                : i === 1
+                                  ? boardPosts.length
+                                  : filtered.filter(
+                                      (p) => p.status === "Scheduled",
+                                    ).length}
+                              <small>
+                                {
+                                  [
+                                    "active production tasks",
+                                    "approved posts awaiting schedule",
+                                    "scheduled posts",
+                                  ][i]
+                                }
+                              </small>
+                            </div>
+                            <div className="quickfoot">
                               {
                                 [
-                                  "posts this week",
-                                  "recorded views",
-                                  "team members",
+                                  "Plan, link assets and mark Done",
+                                  "Understand your performance",
+                                  "Make every contribution count",
                                 ][i]
-                              }
-                            </small>
-                          </div>
-                          <div className="quickfoot">
-                            {
-                              [
-                                "Plan, link assets and mark Done",
-                                "Understand your performance",
-                                "Make every contribution count",
-                              ][i]
-                            }{" "}
-                            <ArrowRight size={15} />
-                          </div>
-                        </button>
-                      );
-                    })}
+                              }{" "}
+                              <ArrowRight size={15} />
+                            </div>
+                          </button>
+                        );
+                      },
+                    )}
                   </div>
                   <div className="twocol">
                     <section className="panel">
@@ -1078,7 +1129,30 @@ export default function Dashboard() {
                   </section>
                 </>
               )}
-              {(view === "Calendar" || view === "Published Posts") && (
+              {view === "Production Tracking" && (
+                <section className="panel">
+                  <div className="sectionhead">
+                    <div>
+                      <h2>
+                        Production tasks{" "}
+                        <span className="count">{productionTasks.length}</span>
+                      </h2>
+                      <p>
+                        Admin assigns the editor and deadlines; an assigned
+                        editor accepts the task before work starts.
+                      </p>
+                    </div>
+                  </div>
+                  {table(
+                    productionTasks.sort((a, b) =>
+                      (a.finalDeadline || a.date).localeCompare(
+                        b.finalDeadline || b.date,
+                      ),
+                    ),
+                  )}
+                </section>
+              )}
+              {(view === "Calendar" || view === "For Posting") && (
                 <>
                   {view === "Calendar" && isAdmin && (
                     <details className="panel">
@@ -1099,23 +1173,21 @@ export default function Dashboard() {
                       database and API update.
                     </div>
                   )}
-                  {view === "Published Posts" && (
+                  {view === "For Posting" && (
                     <div className="notice published-workspace-note">
                       <Link2 size={18} />
                       <div>
-                        <strong>Published post submission</strong>
+                        <strong>For Posting</strong>
                         <span>
-                          Posts marked Scheduled appear here. Paste the live
-                          Facebook or TikTok link to mark them Published.
+                          Approved work appears here for an admin to choose the
+                          posting date, time, and schedule.
                         </span>
                       </div>
                     </div>
                   )}
                   <div className="calendarlegend">
                     <span>
-                      {view === "Published Posts"
-                        ? "PUBLISHED POSTS"
-                        : "CONTENT PLAN"}
+                      {view === "For Posting" ? "FOR POSTING" : "CONTENT PLAN"}
                     </span>
                     {staff.map((n) => (
                       <span className="inline" key={n}>
@@ -1225,7 +1297,7 @@ export default function Dashboard() {
                                                 manilaTimestamp(p.createdAt)
                                               : ""}
                                     </small>
-                                    {view === "Calendar" && !p.completedAt && (
+                                    {view === "For Posting" && isAdmin && (
                                       <label>
                                         Posting time
                                         <input
@@ -1260,7 +1332,18 @@ export default function Dashboard() {
                                     >
                                       DONE
                                     </button>
-                                  ) : view === "Published Posts" ? (
+                                  ) : view === "For Posting" ? (
+                                    <button
+                                      className="done-button publish-button"
+                                      disabled={!!pending}
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        void markScheduled(p);
+                                      }}
+                                    >
+                                      Schedule post
+                                    </button>
+                                  ) : isAdmin ? (
                                     <button
                                       className="done-button publish-button"
                                       disabled={!!pending}
@@ -1269,39 +1352,23 @@ export default function Dashboard() {
                                         submitPublished(p);
                                       }}
                                     >
-                                      Submit published link
+                                      Mark published
                                     </button>
-                                  ) : p.status === "Scheduled" ? (
+                                  ) : (
                                     <button
                                       className="done-button is-scheduled"
                                       disabled
                                     >
                                       SCHEDULED
                                     </button>
-                                  ) : (
-                                    <button
-                                      className="done-button"
-                                      disabled={
-                                        !!pending ||
-                                        (hasSupabaseConfig() && !calendarReady)
-                                      }
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        void markScheduled(p);
-                                      }}
-                                    >
-                                      {pending === p.id
-                                        ? "Saving…"
-                                        : "Done Schedule"}
-                                    </button>
                                   )}
                                 </article>
                               ))}
                             {!boardPosts.some((p) => p.date === date) && (
                               <p className="dayempty">
-                                {view === "Published Posts"
-                                  ? "No scheduled or published posts"
-                                  : "No scheduled or approval-pending posts"}
+                                {view === "For Posting"
+                                  ? "No approved posts awaiting a schedule"
+                                  : "No scheduled posts"}
                               </p>
                             )}
                             {week === "2026-09-21" &&
@@ -1474,7 +1541,12 @@ export default function Dashboard() {
                     <div className="teamcards">
                       {staff.map((name) => {
                         const k = memberKpi(name);
-                        const production = productionKpi(posts, name, week, endstr);
+                        const production = productionKpi(
+                          posts,
+                          name,
+                          week,
+                          endstr,
+                        );
                         const rate = Math.round(k.weekly);
                         return (
                           <section className="panel kpicard" key={name}>
@@ -1519,15 +1591,23 @@ export default function Dashboard() {
                             </div>
                             <div className="kpirow">
                               <span>Production points</span>
-                              <strong>{production.points} / {production.target}</strong>
+                              <strong>
+                                {production.points} / {production.target}
+                              </strong>
                             </div>
                             <div className="kpirow">
                               <span>Actual work days</span>
-                              <strong>{production.workingDays} × {DAILY_POINT_TARGET}</strong>
+                              <strong>
+                                {production.workingDays} × {DAILY_POINT_TARGET}
+                              </strong>
                             </div>
                             <div className="kpirow">
                               <span>Average quality</span>
-                              <strong>{production.quality === null ? "—" : production.quality.toFixed(1) + " / 5"}</strong>
+                              <strong>
+                                {production.quality === null
+                                  ? "—"
+                                  : production.quality.toFixed(1) + " / 5"}
+                              </strong>
                             </div>
                             <div className="kpirow">
                               <span>In progress / review</span>
@@ -1580,8 +1660,8 @@ export default function Dashboard() {
                       posts every day: one Facebook post, one TikTok post, and
                       one Static post. Weekly KPI = completed daily requirements
                       ÷ 21 × 100%. Production points are reported separately:
-                      only approved original work with a final approval timestamp
-                      counts; reposts and resizes are excluded.
+                      only approved original work with a final approval
+                      timestamp counts; reposts and resizes are excluded.
                     </p>
                   </div>
                 </>
@@ -1795,24 +1875,195 @@ export default function Dashboard() {
                       files.
                     </small>
                   </fieldset>
-                  <fieldset className="asset-fields">
+                  <fieldset
+                    className="asset-fields"
+                    hidden={view !== "Production Tracking"}
+                  >
                     <legend>Production tracking</legend>
                     <div className="formgrid">
-                      <label>Workflow<select value={edit.workflowStatus ?? "Assigned"} onChange={(e) => setEdit({ ...edit, workflowStatus: e.target.value })}>{workflowStatuses.map((status) => <option key={status}>{status}</option>)}</select></label>
-                      <label>Work type<select value={edit.workType ?? "Basic static"} onChange={(e) => { const workType = e.target.value; setEdit({ ...edit, workType, isProduction: workType === "Repost / resize" ? false : edit.isProduction !== false, difficultyPoints: defaultDifficultyPoints[workType] }); }}>{workTypes.map((type) => <option key={type}>{type}</option>)}</select></label>
-                      <label>Difficulty points<input type="number" min="0" max="20" value={edit.difficultyPoints ?? 1} onChange={(e) => setEdit({ ...edit, difficultyPoints: Number(e.target.value) })} /></label>
-                      <label>Assignment date<input type="date" value={edit.assignmentDate ?? ""} onChange={(e) => setEdit({ ...edit, assignmentDate: e.target.value })} /></label>
-                      <label>Production date<input type="date" value={edit.productionDate ?? ""} onChange={(e) => setEdit({ ...edit, productionDate: e.target.value })} /></label>
-                      <label>First-draft deadline<input type="datetime-local" value={edit.firstDraftDeadline ?? ""} onChange={(e) => setEdit({ ...edit, firstDraftDeadline: e.target.value })} /></label>
-                      <label>Final deadline<input type="datetime-local" value={edit.finalDeadline ?? ""} onChange={(e) => setEdit({ ...edit, finalDeadline: e.target.value })} /></label>
-                      <label>First draft delivered<input type="datetime-local" value={edit.firstDraftAt ?? ""} onChange={(e) => setEdit({ ...edit, firstDraftAt: e.target.value })} /></label>
-                      <label>Final approved at<input type="datetime-local" value={edit.finalApprovedAt ?? ""} onChange={(e) => setEdit({ ...edit, finalApprovedAt: e.target.value })} /></label>
-                      <label>Revision count<input type="number" min="0" value={edit.revisionCount ?? 0} onChange={(e) => setEdit({ ...edit, revisionCount: Number(e.target.value) })} /></label>
-                      <label>Quality score (1–5)<input type="number" min="1" max="5" value={edit.qualityScore ?? ""} onChange={(e) => setEdit({ ...edit, qualityScore: e.target.value === "" ? null : Number(e.target.value) })} /></label>
+                      <label>
+                        Workflow
+                        <select
+                          value={edit.workflowStatus ?? "Assigned"}
+                          onChange={(e) =>
+                            setEdit({ ...edit, workflowStatus: e.target.value })
+                          }
+                        >
+                          {workflowStatuses.map((status) => (
+                            <option key={status}>{status}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Work type
+                        <select
+                          value={edit.workType ?? "Basic static"}
+                          onChange={(e) => {
+                            const workType = e.target.value;
+                            setEdit({
+                              ...edit,
+                              workType,
+                              isProduction:
+                                workType === "Repost / resize"
+                                  ? false
+                                  : edit.isProduction !== false,
+                              difficultyPoints:
+                                defaultDifficultyPoints[workType],
+                            });
+                          }}
+                        >
+                          {workTypes.map((type) => (
+                            <option key={type}>{type}</option>
+                          ))}
+                        </select>
+                      </label>
+                      <label>
+                        Difficulty points
+                        <input
+                          type="number"
+                          min="0"
+                          max="20"
+                          value={edit.difficultyPoints ?? 1}
+                          onChange={(e) =>
+                            setEdit({
+                              ...edit,
+                              difficultyPoints: Number(e.target.value),
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Assignment date
+                        <input
+                          type="date"
+                          value={edit.assignmentDate ?? ""}
+                          onChange={(e) =>
+                            setEdit({ ...edit, assignmentDate: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Production date
+                        <input
+                          type="date"
+                          value={edit.productionDate ?? ""}
+                          onChange={(e) =>
+                            setEdit({ ...edit, productionDate: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        First-draft deadline
+                        <input
+                          type="datetime-local"
+                          value={edit.firstDraftDeadline ?? ""}
+                          onChange={(e) =>
+                            setEdit({
+                              ...edit,
+                              firstDraftDeadline: e.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Final deadline
+                        <input
+                          type="datetime-local"
+                          value={edit.finalDeadline ?? ""}
+                          onChange={(e) =>
+                            setEdit({ ...edit, finalDeadline: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        First draft delivered
+                        <input
+                          type="datetime-local"
+                          value={edit.firstDraftAt ?? ""}
+                          onChange={(e) =>
+                            setEdit({ ...edit, firstDraftAt: e.target.value })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Final approved at
+                        <input
+                          type="datetime-local"
+                          value={edit.finalApprovedAt ?? ""}
+                          onChange={(e) =>
+                            setEdit({
+                              ...edit,
+                              finalApprovedAt: e.target.value,
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Revision count
+                        <input
+                          type="number"
+                          min="0"
+                          value={edit.revisionCount ?? 0}
+                          onChange={(e) =>
+                            setEdit({
+                              ...edit,
+                              revisionCount: Number(e.target.value),
+                            })
+                          }
+                        />
+                      </label>
+                      <label>
+                        Quality score (1–5)
+                        <input
+                          type="number"
+                          min="1"
+                          max="5"
+                          value={edit.qualityScore ?? ""}
+                          onChange={(e) =>
+                            setEdit({
+                              ...edit,
+                              qualityScore:
+                                e.target.value === ""
+                                  ? null
+                                  : Number(e.target.value),
+                            })
+                          }
+                        />
+                      </label>
                     </div>
-                    <label className="check"><input type="checkbox" checked={edit.isProduction !== false} disabled={edit.workType === "Repost / resize"} onChange={(e) => setEdit({ ...edit, isProduction: e.target.checked })} />Original production work — reposts/resizes never count</label>
-                    <label>Concept proposal<textarea rows={3} maxLength={4000} value={edit.conceptProposal ?? ""} onChange={(e) => setEdit({ ...edit, conceptProposal: e.target.value })} /></label>
-                    <label>Reason of delay<textarea rows={2} maxLength={1000} value={edit.delayReason ?? ""} onChange={(e) => setEdit({ ...edit, delayReason: e.target.value })} /></label>
+                    <label className="check">
+                      <input
+                        type="checkbox"
+                        checked={edit.isProduction !== false}
+                        disabled={edit.workType === "Repost / resize"}
+                        onChange={(e) =>
+                          setEdit({ ...edit, isProduction: e.target.checked })
+                        }
+                      />
+                      Original production work — reposts/resizes never count
+                    </label>
+                    <label>
+                      Concept proposal
+                      <textarea
+                        rows={3}
+                        maxLength={4000}
+                        value={edit.conceptProposal ?? ""}
+                        onChange={(e) =>
+                          setEdit({ ...edit, conceptProposal: e.target.value })
+                        }
+                      />
+                    </label>
+                    <label>
+                      Reason of delay
+                      <textarea
+                        rows={2}
+                        maxLength={1000}
+                        value={edit.delayReason ?? ""}
+                        onChange={(e) =>
+                          setEdit({ ...edit, delayReason: e.target.value })
+                        }
+                      />
+                    </label>
                   </fieldset>
                   {edit.status === "Published" && (
                     <label>
@@ -1969,7 +2220,22 @@ export default function Dashboard() {
                   </button>
                 </>
               )}
-              {!preview.completedAt && preview.status !== "Scheduled" && (
+              {view === "Production Tracking" &&
+                !isAdmin &&
+                preview.workflowStatus === "Assigned" &&
+                !preview.acceptedAt &&
+                preview.owners.includes(
+                  accountName(userName.split("@")[0], staff),
+                ) && (
+                  <button
+                    className="secondary"
+                    disabled={!!pending}
+                    onClick={() => void acceptTask(preview)}
+                  >
+                    {pending === preview.id ? "Accepting…" : "Accept task"}
+                  </button>
+                )}
+              {view === "For Posting" && isAdmin && !preview.completedAt && (
                 <button
                   className="secondary"
                   onClick={() => {
@@ -1980,17 +2246,19 @@ export default function Dashboard() {
                   Done Schedule
                 </button>
               )}
-              {view === "Published Posts" && preview.status === "Scheduled" && (
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    setPreview(null);
-                    submitPublished(preview);
-                  }}
-                >
-                  Submit published link
-                </button>
-              )}
+              {view === "Calendar" &&
+                isAdmin &&
+                preview.status === "Scheduled" && (
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      setPreview(null);
+                      submitPublished(preview);
+                    }}
+                  >
+                    Submit published link
+                  </button>
+                )}
               <button
                 className="primary"
                 onClick={() =>
@@ -2027,7 +2295,7 @@ export default function Dashboard() {
             <p>{completion?.title}</p>
             <p>
               Paste the live {completion?.platform} link to move this scheduled
-              post into Published Posts and Team Pulse.
+              post into Published history and Team Pulse.
             </p>
             <label>
               Published post link

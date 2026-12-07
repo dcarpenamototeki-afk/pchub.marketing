@@ -11,6 +11,7 @@ export type Post = {
   delayReason?: string;
   completedAt?: string | null;
   assignmentDate?: string;
+  acceptedAt?: string | null;
   productionDate?: string;
   firstDraftDeadline?: string;
   finalDeadline?: string;
@@ -291,8 +292,7 @@ export function validatePost(raw: unknown): Post {
       "Record the final approval time before marking production as approved.",
     );
   const qualityScore =
-    p.qualityScore === null ||
-    p.qualityScore === undefined
+    p.qualityScore === null || p.qualityScore === undefined
       ? null
       : nonNegative(p.qualityScore, "Quality score");
   if (qualityScore !== null && (qualityScore < 1 || qualityScore > 5))
@@ -308,6 +308,7 @@ export function validatePost(raw: unknown): Post {
     delayReason: delayReason.trim(),
     completedAt,
     assignmentDate: validOptionalDate(p.assignmentDate, "Assignment date"),
+    acceptedAt: p.acceptedAt ?? null,
     productionDate: validOptionalDate(p.productionDate, "Production date"),
     firstDraftDeadline: validOptionalTime(
       p.firstDraftDeadline,
