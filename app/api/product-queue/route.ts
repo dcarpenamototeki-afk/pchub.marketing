@@ -39,7 +39,7 @@ export async function GET(request: NextRequest) {
   const session = await auth(request);
   if (session.error) return session.error;
   const response = await supabaseRest(
-    "product_posting_queue?select=*&order=created_at.desc",
+    "product_posting_queue?archived_at=is.null&select=*&order=created_at.desc",
   );
   if (!response.ok)
     return NextResponse.json(
@@ -56,6 +56,8 @@ export async function POST(request: NextRequest) {
     action?: string;
     products?: string[];
     id?: string;
+    postedAt?: string;
+    postedUrl?: string;
   } | null;
   if (!body)
     return NextResponse.json({ error: "Invalid request." }, { status: 400 });
@@ -173,6 +175,75 @@ export async function POST(request: NextRequest) {
       { method: "PATCH", body: JSON.stringify({ post_id: post.id }) },
     );
     return NextResponse.json({ queue, post: created });
+  }
+  if (body.action === "mark-posted" && typeof body.id === "string") {
+    if (!body.postedAt || !/^\d{4}-\d{2}-\d{2}$/.test(body.postedAt))
+      return NextResponse.json(
+        { error: "Choose a valid posted date." },
+        { status: 400 },
+      );
+    const postedUrl = body.postedUrl?.trim() ?? "";
+    if (postedUrl) {
+      try {
+        const link = new URL(postedUrl);
+        if (
+          link.protocol !== "https:" ||
+          ![
+            "facebook.com",
+            "www.facebook.com",
+            "m.facebook.com",
+            "fb.watch",
+          ].includes(link.hostname)
+        )
+          throw Error();
+      } catch {
+        return NextResponse.json(
+          { error: "Use an HTTPS Facebook link, or leave the link blank." },
+          { status: 400 },
+        );
+      }
+    }
+    const queueResponse = await supabaseRest(
+      `product_posting_queue?id=eq.${encodeURIComponent(body.id)}&archived_at=is.null&select=id,accepted_by`,
+    );
+    const [queue] = (await queueResponse.json().catch(() => [])) as Array<{
+      id: string;
+      accepted_by: string | null;
+    }>;
+    if (!queue)
+      return NextResponse.json(
+        { error: "Product not found." },
+        { status: 404 },
+      );
+    const team = await supabaseRest("team_members?active=eq.true&select=name");
+    const names = team.ok
+      ? ((await team.json()) as { name: string }[]).map((row) => row.name)
+      : [];
+    const name = accountName(session.profile.username, names);
+    if (session.profile.role !== "admin" && queue.accepted_by !== name)
+      return NextResponse.json(
+        { error: "Only the assigned editor can mark this product as posted." },
+        { status: 403 },
+      );
+    const updated = await supabaseRest(
+      `product_posting_queue?id=eq.${encodeURIComponent(queue.id)}`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          status: "Posted",
+          posted_at: `${body.postedAt}T12:00:00+08:00`,
+          posted_url: postedUrl,
+        }),
+      },
+    );
+    if (!updated.ok)
+      return NextResponse.json(
+        { error: "Unable to update the posted product." },
+        { status: 500 },
+      );
+    const [updatedRow] = (await updated.json()) as unknown[];
+    return NextResponse.json(updatedRow);
   }
   return NextResponse.json({ error: "Unsupported action." }, { status: 400 });
 }

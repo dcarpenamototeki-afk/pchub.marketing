@@ -47,6 +47,7 @@ import {
 const sections = [
   "Overview",
   "Product List",
+  "Monthly Report",
   "Production Tracking",
   "For Posting",
   "Calendar",
@@ -56,6 +57,7 @@ const sections = [
 const icons = [
   LayoutDashboard,
   Monitor,
+  ChartNoAxesCombined,
   Monitor,
   Link2,
   CalendarDays,
@@ -123,6 +125,28 @@ export default function Dashboard() {
         status: string;
         accepted_by?: string | null;
         post_id?: string | null;
+        created_at: string;
+        accepted_at?: string | null;
+        posted_at?: string | null;
+        posted_url?: string | null;
+      }>
+    >([]),
+    [monthlyReports, setMonthlyReports] = useState<
+      Array<{ id: string; report_month: string; generated_at: string }>
+    >([]),
+    [monthlyReportItems, setMonthlyReportItems] = useState<
+      Array<{
+        id: string;
+        product_text: string;
+        entry_date: string;
+        assigned_to?: string | null;
+        status: string;
+        admin_task?: string | null;
+        date_posted?: string | null;
+        date_published?: string | null;
+        days_to_post: number;
+        is_overdue: boolean;
+        facebook_url?: string | null;
       }>
     >([]),
     [staff, setStaff] = useState<string[]>(initialStaff),
@@ -179,11 +203,13 @@ export default function Dashboard() {
         setError("");
         return;
       }
-      const [postsResponse, teamResponse, queueResponse] = await Promise.all([
-        authorizedFetch("/api/posts"),
-        authorizedFetch("/api/team"),
-        authorizedFetch("/api/product-queue"),
-      ]);
+      const [postsResponse, teamResponse, queueResponse, reportResponse] =
+        await Promise.all([
+          authorizedFetch("/api/posts"),
+          authorizedFetch("/api/team"),
+          authorizedFetch("/api/product-queue"),
+          authorizedFetch("/api/product-queue/monthly-report"),
+        ]);
       setCalendarReady(postsResponse.headers.get("X-PC-Hub-Calendar") === "2");
       setMediaReady(
         postsResponse.headers.get("X-PC-Hub-Media-Migration") !== "pending",
@@ -198,6 +224,18 @@ export default function Dashboard() {
         setRole(teamResponse.headers.get("X-PC-Hub-Role") ?? "");
       }
       if (queueResponse.ok) setProductQueue(await queueResponse.json());
+      if (reportResponse.ok) {
+        const report = (await reportResponse.json()) as {
+          reports: Array<{
+            id: string;
+            report_month: string;
+            generated_at: string;
+          }>;
+          items: typeof monthlyReportItems;
+        };
+        setMonthlyReports(report.reports);
+        setMonthlyReportItems(report.items);
+      }
       setPosts(d);
       setError("");
     } catch (e) {
@@ -481,6 +519,55 @@ export default function Dashboard() {
     }
     await load();
     setView("Production Tracking");
+  };
+  const markProductPosted = async (id: string) => {
+    const postedAt = window.prompt("Date posted (YYYY-MM-DD)", manilaDate());
+    if (!postedAt) return;
+    const postedUrl = window.prompt(
+      "Facebook link (optional — leave blank if not available)",
+    );
+    if (postedUrl === null) return;
+    const response = await authorizedFetch("/api/product-queue", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        action: "mark-posted",
+        id,
+        postedAt,
+        postedUrl,
+      }),
+    });
+    const data = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      window.alert(data.error ?? "Unable to mark this product as posted.");
+      return;
+    }
+    await load();
+  };
+  const generateMonthlyReport = async () => {
+    const now = new Date(`${manilaDate()}T12:00:00`);
+    now.setMonth(now.getMonth() - 1);
+    const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+    const month = window.prompt(
+      "Month to archive (use the first day, YYYY-MM-01)",
+      defaultMonth,
+    );
+    if (!month) return;
+    const response = await authorizedFetch(
+      "/api/product-queue/monthly-report",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ month }),
+      },
+    );
+    const data = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      window.alert(data.error ?? "Unable to generate the monthly report.");
+      return;
+    }
+    await load();
+    setView("Monthly Report");
   };
   const requiresDelay = completion
     ? completion.date <= daysBefore(today, 2)
@@ -915,15 +1002,17 @@ export default function Dashboard() {
                   ? "Plan the content. Keep the team aligned. Track what matters."
                   : view === "Production Tracking"
                     ? "Admin assigns work and deadlines; editors accept their own tasks."
-                    : view === "For Posting"
-                      ? "Approved work awaits an admin posting date, time, and schedule."
-                      : view === "Calendar"
-                        ? "Scheduled posts only. Published work stays in analytics and history."
-                        : view === "Analytics"
-                          ? "Performance from published posts and manually recorded metrics."
-                          : view === "Team KPI"
-                            ? "Weekly delivery against each teammate’s assigned posts."
-                            : "Keep every post moving from the plan to publication."}
+                    : view === "Monthly Report"
+                      ? "Archived product actuals, including pending work and the time taken to post."
+                      : view === "For Posting"
+                        ? "Approved work awaits an admin posting date, time, and schedule."
+                        : view === "Calendar"
+                          ? "Scheduled posts only. Published work stays in analytics and history."
+                          : view === "Analytics"
+                            ? "Performance from published posts and manually recorded metrics."
+                            : view === "Team KPI"
+                              ? "Weekly delivery against each teammate’s assigned posts."
+                              : "Keep every post moving from the plan to publication."}
               </p>
             </div>
             {view === "Production Tracking" && isAdmin && (
@@ -933,6 +1022,11 @@ export default function Dashboard() {
                 disabled={loading || !!error}
               >
                 <Plus size={18} /> Create production task
+              </button>
+            )}
+            {view === "Monthly Report" && isAdmin && (
+              <button className="primary" onClick={generateMonthlyReport}>
+                <Plus size={18} /> Generate monthly report
               </button>
             )}
           </div>
@@ -1250,16 +1344,128 @@ export default function Dashboard() {
                       <thead>
                         <tr>
                           <th>PRODUCT</th>
+                          <th>ENTRY DATE</th>
                           <th>ASSIGNED TO</th>
                           <th>STATUS</th>
+                          <th>ADMIN TASK</th>
                           <th aria-label="Action" />
                         </tr>
                       </thead>
                       <tbody>
-                        {productQueue.map((item) => (
+                        {productQueue.map((item) => {
+                          const task = posts.find(
+                            (post) => post.productQueueId === item.id,
+                          );
+                          const canMarkPosted =
+                            !isAdmin &&
+                            item.accepted_by ===
+                              accountName(userName.split("@")[0], staff) &&
+                            [
+                              "For production",
+                              "For posting",
+                              "Scheduled",
+                            ].includes(item.status);
+                          return (
+                            <tr key={item.id}>
+                              <td>{item.product_text}</td>
+                              <td>
+                                {new Date(item.created_at).toLocaleDateString(
+                                  "en-PH",
+                                  { timeZone: "Asia/Manila" },
+                                )}
+                              </td>
+                              <td>{item.accepted_by ?? "—"}</td>
+                              <td>
+                                <span
+                                  className={
+                                    "badge " +
+                                    item.status
+                                      .toLowerCase()
+                                      .replaceAll(" ", "-")
+                                  }
+                                >
+                                  {item.status}
+                                </span>
+                              </td>
+                              <td>
+                                {item.status === "Posted"
+                                  ? "Review Facebook link"
+                                  : (task?.workflowStatus ??
+                                    (item.status === "Available"
+                                      ? "Waiting for editor"
+                                      : "—"))}
+                              </td>
+                              <td>
+                                {item.status === "Available" && !isAdmin && (
+                                  <button
+                                    className="secondary"
+                                    onClick={() => void acceptProduct(item.id)}
+                                  >
+                                    Accept
+                                  </button>
+                                )}
+                                {canMarkPosted && (
+                                  <button
+                                    className="secondary"
+                                    onClick={() =>
+                                      void markProductPosted(item.id)
+                                    }
+                                  >
+                                    Already posted
+                                  </button>
+                                )}
+                                {item.status === "Posted" && (
+                                  <span className="muted">Awaiting review</span>
+                                )}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    {!productQueue.length && (
+                      <div className="empty">No products added yet.</div>
+                    )}
+                  </div>
+                </section>
+              )}
+              {view === "Monthly Report" && (
+                <section className="panel">
+                  <div className="sectionhead">
+                    <div>
+                      <h2>
+                        Product actuals{" "}
+                        <span className="count">
+                          {monthlyReportItems.length}
+                        </span>
+                      </h2>
+                      <p>
+                        {monthlyReports[0]
+                          ? `Archived ${new Date(`${monthlyReports[0].report_month}T12:00:00`).toLocaleDateString("en-PH", { month: "long", year: "numeric" })}`
+                          : "No monthly report has been generated yet."}
+                      </p>
+                    </div>
+                    <span className="pill">7-day target</span>
+                  </div>
+                  <div className="tablewrap">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>PRODUCT</th>
+                          <th>ASSIGNED TO</th>
+                          <th>STATUS</th>
+                          <th>DATE POSTED</th>
+                          <th>DATE PUBLISHED</th>
+                          <th>DAYS TO POST</th>
+                          <th>FACEBOOK LINK</th>
+                          <th>ADMIN TASK</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {monthlyReportItems.map((item) => (
                           <tr key={item.id}>
                             <td>{item.product_text}</td>
-                            <td>{item.accepted_by ?? "—"}</td>
+                            <td>{item.assigned_to ?? "—"}</td>
                             <td>
                               <span
                                 className={
@@ -1271,21 +1477,53 @@ export default function Dashboard() {
                               </span>
                             </td>
                             <td>
-                              {item.status === "Available" && !isAdmin && (
-                                <button
-                                  className="secondary"
-                                  onClick={() => void acceptProduct(item.id)}
+                              {item.date_posted
+                                ? new Date(item.date_posted).toLocaleDateString(
+                                    "en-PH",
+                                    { timeZone: "Asia/Manila" },
+                                  )
+                                : "—"}
+                            </td>
+                            <td>
+                              {item.date_published
+                                ? new Date(
+                                    item.date_published,
+                                  ).toLocaleDateString("en-PH", {
+                                    timeZone: "Asia/Manila",
+                                  })
+                                : "—"}
+                            </td>
+                            <td>
+                              <span
+                                className={item.is_overdue ? "overdue" : ""}
+                              >
+                                {item.days_to_post} days
+                              </span>
+                            </td>
+                            <td>
+                              {item.facebook_url ? (
+                                <a
+                                  className="textlink"
+                                  href={item.facebook_url}
+                                  target="_blank"
+                                  rel="noreferrer"
                                 >
-                                  Accept
-                                </button>
+                                  Facebook link
+                                </a>
+                              ) : (
+                                "Not available"
                               )}
                             </td>
+                            <td>{item.admin_task || "—"}</td>
                           </tr>
                         ))}
                       </tbody>
                     </table>
-                    {!productQueue.length && (
-                      <div className="empty">No products added yet.</div>
+                    {!monthlyReportItems.length && (
+                      <div className="empty">
+                        Generate the report after month-end to archive the
+                        Product List.
+                      </div>
                     )}
                   </div>
                 </section>

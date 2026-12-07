@@ -214,11 +214,14 @@ export async function POST(request: NextRequest) {
           ? "Published"
           : data.status === "Scheduled"
             ? "Scheduled"
-            : "For production";
-    await supabaseRest(
-      `product_posting_queue?id=eq.${encodeURIComponent(data.productQueueId)}`,
-      { method: "PATCH", body: JSON.stringify({ status: queueStatus }) },
-    );
+            : data.workflowStatus === "Approved"
+              ? "For posting"
+              : null;
+    if (queueStatus)
+      await supabaseRest(
+        `product_posting_queue?id=eq.${encodeURIComponent(data.productQueueId)}`,
+        { method: "PATCH", body: JSON.stringify({ status: queueStatus }) },
+      );
   }
   return NextResponse.json(normalizePost(data));
 }
