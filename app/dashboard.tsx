@@ -36,6 +36,7 @@ import {
 import { teamKpi } from "../lib/kpi";
 import { getBrowserSupabaseClient, hasSupabaseConfig } from "../lib/supabase";
 import { AssetLinks } from "../components/asset-links";
+import { PixieAssistant } from "../components/pixie-assistant";
 import {
   accountName,
   manilaTimestamp,
@@ -2201,6 +2202,7 @@ export default function Dashboard() {
           </footer>
         </main>
       </div>
+      <PixieAssistant isAdmin={isAdmin} />
       <dialog
         className="entry-dialog"
         ref={dialog}
