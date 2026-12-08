@@ -23,7 +23,6 @@ import {
 import {
   Post,
   staff as initialStaff,
-  statuses,
   workflowStatuses,
   contentTypes,
   workTypes,
@@ -2502,24 +2501,6 @@ export default function Dashboard() {
                         }
                       />
                     </label>
-                    <label>
-                      Status
-                      <select
-                        value={edit.status}
-                        onChange={(e) =>
-                          setEdit({ ...edit, status: e.target.value })
-                        }
-                      >
-                        {statuses
-                          .filter(
-                            (x) =>
-                              x !== "Published" || edit.status === "Published",
-                          )
-                          .map((x) => (
-                            <option key={x}>{x}</option>
-                          ))}
-                      </select>
-                    </label>
                   </div>
                   <label>
                     Caption
@@ -2790,43 +2771,56 @@ export default function Dashboard() {
                       <legend>Admin review</legend>
                       {isAdmin ? (
                         <>
-                          <label>
-                            Admin action
-                            <select
-                              value={
-                                edit.workflowStatus === "Revision"
-                                  ? "Revision"
-                                  : edit.workflowStatus === "Denied"
-                                    ? "Denied"
-                                    : edit.workflowStatus === "Approved"
-                                      ? "Approved"
-                                      : "In production"
-                              }
-                              onChange={(e) => {
-                                const workflowStatus = e.target.value;
-                                const approved = workflowStatus === "Approved";
-                                setEdit({
-                                  ...edit,
-                                  workflowStatus,
-                                  status: approved
-                                    ? "For posting"
-                                    : edit.status,
-                                  finalApprovedAt: approved
-                                    ? new Date().toISOString()
-                                    : edit.finalApprovedAt,
-                                });
-                              }}
-                            >
-                              <option value="In production">
-                                Pending review
-                              </option>
-                              <option value="Revision">For revision</option>
-                              <option value="Approved">
-                                Approve → For Posting
-                              </option>
-                              <option value="Denied">Denied</option>
-                            </select>
-                          </label>
+                          <div className="admin-review-actions">
+                            <span>Admin action</span>
+                            <div className="admin-review-action-list">
+                              {[
+                                ["In production", "Pending review"],
+                                ["Revision", "For revision"],
+                                ["Approved", "Approve → For Posting"],
+                                ["Denied", "Denied"],
+                              ].map(([workflowStatus, label]) => {
+                                const selected =
+                                  workflowStatus === "In production"
+                                    ? ![
+                                        "Revision",
+                                        "Approved",
+                                        "Denied",
+                                      ].includes(edit.workflowStatus ?? "")
+                                    : edit.workflowStatus === workflowStatus;
+                                return (
+                                  <button
+                                    key={workflowStatus}
+                                    type="button"
+                                    className={
+                                      "admin-review-action" +
+                                      (selected ? " selected" : "") +
+                                      (workflowStatus === "Denied"
+                                        ? " denied"
+                                        : "")
+                                    }
+                                    aria-pressed={selected}
+                                    onClick={() => {
+                                      const approved =
+                                        workflowStatus === "Approved";
+                                      setEdit({
+                                        ...edit,
+                                        workflowStatus,
+                                        status: approved
+                                          ? "For posting"
+                                          : edit.status,
+                                        finalApprovedAt: approved
+                                          ? new Date().toISOString()
+                                          : edit.finalApprovedAt,
+                                      });
+                                    }}
+                                  >
+                                    {label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
                           <label>
                             Admin notes
                             <textarea
