@@ -259,10 +259,46 @@ export async function DELETE(request: NextRequest) {
       { error: "Post id is required." },
       { status: 400 },
     );
+  const existing = await supabaseRest(
+    `marketing_posts?id=eq.${encodeURIComponent(id)}&select=product_queue_id`,
+  );
+  if (!existing.ok) return jsonError(existing);
+  const [post] = (await existing.json()) as Array<{
+    product_queue_id?: string | null;
+  }>;
+  if (!post)
+    return NextResponse.json({ error: "Post not found." }, { status: 404 });
   const removed = await supabaseRest(
     `marketing_posts?id=eq.${encodeURIComponent(id)}`,
     { method: "DELETE", headers: { Prefer: "return=minimal" } },
   );
   if (!removed.ok) return jsonError(removed);
-  return NextResponse.json({ ok: true });
+  if (post.product_queue_id) {
+    const restored = await supabaseRest(
+      `product_posting_queue?id=eq.${encodeURIComponent(post.product_queue_id)}&archived_at=is.null`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: "Available",
+          accepted_by: null,
+          accepted_at: null,
+          post_id: null,
+          posted_at: null,
+          posted_url: "",
+        }),
+      },
+    );
+    if (!restored.ok)
+      return NextResponse.json(
+        {
+          error:
+            "The production task was deleted, but the product could not be restored to Available.",
+        },
+        { status: 500 },
+      );
+  }
+  return NextResponse.json({
+    ok: true,
+    restoredProduct: Boolean(post.product_queue_id),
+  });
 }
