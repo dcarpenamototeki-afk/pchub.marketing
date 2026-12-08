@@ -445,7 +445,9 @@ export default function Dashboard() {
             ? "Published"
             : d.status === "Scheduled"
               ? "Scheduled"
-              : "For production";
+              : d.workflowStatus === "Approved"
+                ? "For posting"
+                : "For production";
       setProductQueue((items) =>
         items.map((item) =>
           item.id === d.productQueueId
@@ -1503,16 +1505,10 @@ export default function Dashboard() {
                           const task = posts.find(
                             (post) => post.productQueueId === item.id,
                           );
-                          const canMarkPosted =
-                            Boolean(item.accepted_by) &&
-                            (isAdmin ||
-                              item.accepted_by ===
-                                accountName(userName.split("@")[0], staff)) &&
-                            [
-                              "For production",
-                              "For posting",
-                              "Scheduled",
-                            ].includes(item.status);
+                          const canSubmitPublished =
+                            isAdmin &&
+                            Boolean(task) &&
+                            ["Scheduled", "Posted"].includes(item.status);
                           return (
                             <tr key={item.id}>
                               {isAdmin && (
@@ -1574,18 +1570,18 @@ export default function Dashboard() {
                                     {isAdmin ? "Post product" : "Accept"}
                                   </button>
                                 )}
-                                {canMarkPosted && (
+                                {canSubmitPublished && (
                                   <button
                                     className="secondary"
-                                    onClick={() =>
-                                      void markProductPosted(item.id)
-                                    }
+                                    onClick={() => submitPublished(task!)}
                                   >
-                                    Already posted
+                                    Submit published post
                                   </button>
                                 )}
-                                {item.status === "Posted" && (
-                                  <span className="muted">Awaiting review</span>
+                                {item.status === "Scheduled" && !isAdmin && (
+                                  <span className="muted">
+                                    Waiting for admin to publish
+                                  </span>
                                 )}
                               </td>
                             </tr>
@@ -1997,7 +1993,7 @@ export default function Dashboard() {
                                     >
                                       ADMIN SCHEDULES
                                     </button>
-                                  ) : isAdmin ? (
+                                  ) : isAdmin && !p.productQueueId ? (
                                     <button
                                       className="done-button publish-button"
                                       disabled={!!pending}
@@ -2007,6 +2003,14 @@ export default function Dashboard() {
                                       }}
                                     >
                                       Mark published
+                                    </button>
+                                  ) : p.productQueueId ? (
+                                    <button
+                                      className="done-button is-scheduled"
+                                      disabled
+                                      title="Submit the live product link from Product List"
+                                    >
+                                      PRODUCT LIST PUBLISH
                                     </button>
                                   ) : (
                                     <button
@@ -3045,7 +3049,8 @@ export default function Dashboard() {
               )}
               {view === "Calendar" &&
                 isAdmin &&
-                preview.status === "Scheduled" && (
+                preview.status === "Scheduled" &&
+                !preview.productQueueId && (
                   <button
                     className="secondary"
                     onClick={() => {
@@ -3078,7 +3083,11 @@ export default function Dashboard() {
       >
         <form onSubmit={confirmDone}>
           <div className="sectionhead">
-            <h2>Submit published post</h2>
+            <h2>
+              {completion?.productQueueId
+                ? "Submit published product"
+                : "Submit published post"}
+            </h2>
             <button
               type="button"
               aria-label="Close completion"
@@ -3091,8 +3100,9 @@ export default function Dashboard() {
           <div className="formbody">
             <p>{completion?.title}</p>
             <p>
-              Paste the live {completion?.platform} link to move this scheduled
-              post into Published history and Team Pulse.
+              {completion?.productQueueId
+                ? `Paste the live ${completion.platform} link to mark this Product List item as Published.`
+                : `Paste the live ${completion?.platform} link to move this scheduled post into Published history and Team Pulse.`}
             </p>
             <label>
               Published post link
