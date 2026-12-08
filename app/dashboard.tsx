@@ -82,6 +82,12 @@ const fmt = (n: number) =>
     notation: "compact",
     maximumFractionDigits: 1,
   }).format(n);
+const adminActionLabel = (workflowStatus?: string) =>
+  workflowStatus === "In production"
+    ? "Pending review"
+    : workflowStatus === "Revision"
+      ? "For revision"
+      : (workflowStatus ?? "Assigned");
 function Avatar({ name }: { name: string }) {
   return (
     <span className={"avatar " + name.toLowerCase()} title={name}>
@@ -923,11 +929,7 @@ export default function Dashboard() {
               </td>
               {view === "Production Tracking" && (
                 <>
-                  <td>
-                    {p.workflowStatus === "Revision"
-                      ? "For revision"
-                      : (p.workflowStatus ?? "Assigned")}
-                  </td>
+                  <td>{adminActionLabel(p.workflowStatus)}</td>
                   <td>
                     <small>{p.adminNotes || "—"}</small>
                   </td>
@@ -1555,10 +1557,11 @@ export default function Dashboard() {
                               <td>
                                 {item.status === "Posted"
                                   ? "Review Facebook link"
-                                  : (task?.workflowStatus ??
-                                    (item.status === "Available"
+                                  : task
+                                    ? adminActionLabel(task.workflowStatus)
+                                    : item.status === "Available"
                                       ? "Waiting for editor"
-                                      : "—"))}
+                                      : "—"}
                               </td>
                               <td>
                                 {item.status === "Available" && (
@@ -2838,9 +2841,7 @@ export default function Dashboard() {
                         <div>
                           <strong>
                             Admin action:{" "}
-                            {edit.workflowStatus === "Revision"
-                              ? "For revision"
-                              : (edit.workflowStatus ?? "Assigned")}
+                            {adminActionLabel(edit.workflowStatus)}
                           </strong>
                           <p>{edit.adminNotes || "No admin notes yet."}</p>
                         </div>
@@ -2982,11 +2983,7 @@ export default function Dashboard() {
                 <section className="caption-preview">
                   <h3>Admin review</h3>
                   <p>
-                    <strong>
-                      {preview.workflowStatus === "Revision"
-                        ? "For revision"
-                        : (preview.workflowStatus ?? "Assigned")}
-                    </strong>
+                    <strong>{adminActionLabel(preview.workflowStatus)}</strong>
                   </p>
                   <p>{preview.adminNotes || "No admin notes yet."}</p>
                 </section>
