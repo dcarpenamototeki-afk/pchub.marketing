@@ -1566,12 +1566,12 @@ export default function Dashboard() {
                                       : "—"))}
                               </td>
                               <td>
-                                {item.status === "Available" && !isAdmin && (
+                                {item.status === "Available" && (
                                   <button
                                     className="secondary"
                                     onClick={() => void acceptProduct(item.id)}
                                   >
-                                    Accept
+                                    {isAdmin ? "Post product" : "Accept"}
                                   </button>
                                 )}
                                 {canMarkPosted && (
