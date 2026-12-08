@@ -48,7 +48,69 @@ export async function GET(request: NextRequest) {
       { error: "Unable to load product list." },
       { status: 500 },
     );
-  return NextResponse.json(await response.json());
+  const queue = (await response.json()) as Array<{
+    id: string;
+    status: string;
+    accepted_by?: string | null;
+    accepted_at?: string | null;
+    post_id?: string | null;
+    posted_at?: string | null;
+    posted_url?: string | null;
+    [key: string]: unknown;
+  }>;
+  const activeProductionIds = queue
+    .filter((item) => item.status === "For production")
+    .map((item) => item.id);
+  if (!activeProductionIds.length) return NextResponse.json(queue);
+  const linked = await supabaseRest(
+    `marketing_posts?product_queue_id=in.(${activeProductionIds.join(",")})&select=product_queue_id`,
+  );
+  if (!linked.ok) return NextResponse.json(queue);
+  const linkedQueueIds = new Set(
+    ((await linked.json()) as Array<{ product_queue_id: string | null }>)
+      .map((item) => item.product_queue_id)
+      .filter((id): id is string => Boolean(id)),
+  );
+  const orphanedIds = activeProductionIds.filter(
+    (id) => !linkedQueueIds.has(id),
+  );
+  if (!orphanedIds.length) return NextResponse.json(queue);
+  const restored = await Promise.all(
+    orphanedIds.map((id) =>
+      supabaseRest(
+        `product_posting_queue?id=eq.${encodeURIComponent(id)}&archived_at=is.null`,
+        {
+          method: "PATCH",
+          body: JSON.stringify({
+            status: "Available",
+            accepted_by: null,
+            accepted_at: null,
+            post_id: null,
+            posted_at: null,
+            posted_url: "",
+          }),
+        },
+      ),
+    ),
+  );
+  const repairedIds = new Set(
+    orphanedIds.filter((_, index) => restored[index].ok),
+  );
+  return NextResponse.json(
+    queue.map((item) =>
+      repairedIds.has(item.id)
+        ? {
+            ...item,
+            status: "Available",
+            accepted_by: null,
+            accepted_at: null,
+            post_id: null,
+            posted_at: null,
+            posted_url: "",
+          }
+        : item,
+    ),
+  );
 }
 
 export async function POST(request: NextRequest) {
