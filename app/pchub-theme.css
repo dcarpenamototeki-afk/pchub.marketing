@@ -257,6 +257,20 @@ select:focus-visible {
 .employee-tool-fields select {
   width: 100%;
 }
+.access-role {
+  border: 1px solid #d5d0ca;
+  border-radius: 999px;
+  padding: 4px 8px;
+  color: #6f655d;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+.access-role.admin {
+  border-color: #c7a15c;
+  background: #f6efdf;
+  color: #71552b;
+}
 .analytics-monthly-downloads {
   width: min(560px, 50%);
   margin: 0 0 24px;

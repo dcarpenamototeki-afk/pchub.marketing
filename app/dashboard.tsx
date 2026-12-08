@@ -1043,6 +1043,9 @@ export default function Dashboard() {
             <span className="signed-user" title={userName}>
               {userName}
             </span>
+            <span className={isAdmin ? "access-role admin" : "access-role"}>
+              {isAdmin ? "Admin" : "Editor"}
+            </span>
             <div className="notificationwrap">
               <button
                 className="notificationbutton"
@@ -1974,7 +1977,7 @@ export default function Dashboard() {
                                     >
                                       DONE
                                     </button>
-                                  ) : view === "For Posting" ? (
+                                  ) : view === "For Posting" && isAdmin ? (
                                     <button
                                       className="done-button publish-button"
                                       disabled={!!pending}
@@ -1984,6 +1987,14 @@ export default function Dashboard() {
                                       }}
                                     >
                                       Schedule post
+                                    </button>
+                                  ) : view === "For Posting" ? (
+                                    <button
+                                      className="done-button is-scheduled"
+                                      disabled
+                                      title="Only an admin can schedule a post"
+                                    >
+                                      ADMIN SCHEDULES
                                     </button>
                                   ) : isAdmin ? (
                                     <button
