@@ -1504,9 +1504,10 @@ export default function Dashboard() {
                             (post) => post.productQueueId === item.id,
                           );
                           const canMarkPosted =
-                            !isAdmin &&
-                            item.accepted_by ===
-                              accountName(userName.split("@")[0], staff) &&
+                            Boolean(item.accepted_by) &&
+                            (isAdmin ||
+                              item.accepted_by ===
+                                accountName(userName.split("@")[0], staff)) &&
                             [
                               "For production",
                               "For posting",
