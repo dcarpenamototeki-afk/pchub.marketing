@@ -447,7 +447,7 @@ export default function Dashboard() {
         d.workflowStatus === "Denied"
           ? "Denied"
           : d.status === "Published"
-            ? "Published"
+            ? "Posted"
             : d.status === "Scheduled"
               ? "Scheduled"
               : d.workflowStatus === "Approved"
@@ -1506,10 +1506,6 @@ export default function Dashboard() {
                           const task = posts.find(
                             (post) => post.productQueueId === item.id,
                           );
-                          const canSubmitPublished =
-                            isAdmin &&
-                            Boolean(task) &&
-                            ["Scheduled", "Posted"].includes(item.status);
                           return (
                             <tr key={item.id}>
                               {isAdmin && (
@@ -1556,7 +1552,7 @@ export default function Dashboard() {
                               </td>
                               <td>
                                 {item.status === "Posted"
-                                  ? "Review Facebook link"
+                                  ? "Posted"
                                   : task
                                     ? adminActionLabel(task.workflowStatus)
                                     : item.status === "Available"
@@ -1570,14 +1566,6 @@ export default function Dashboard() {
                                     onClick={() => void acceptProduct(item.id)}
                                   >
                                     {isAdmin ? "Post product" : "Accept"}
-                                  </button>
-                                )}
-                                {canSubmitPublished && (
-                                  <button
-                                    className="secondary"
-                                    onClick={() => submitPublished(task!)}
-                                  >
-                                    Submit published post
                                   </button>
                                 )}
                                 {item.status === "Scheduled" && !isAdmin && (
@@ -1995,7 +1983,7 @@ export default function Dashboard() {
                                     >
                                       ADMIN SCHEDULES
                                     </button>
-                                  ) : isAdmin && !p.productQueueId ? (
+                                  ) : isAdmin ? (
                                     <button
                                       className="done-button publish-button"
                                       disabled={!!pending}
@@ -2005,14 +1993,6 @@ export default function Dashboard() {
                                       }}
                                     >
                                       Mark published
-                                    </button>
-                                  ) : p.productQueueId ? (
-                                    <button
-                                      className="done-button is-scheduled"
-                                      disabled
-                                      title="Submit the live product link from Product List"
-                                    >
-                                      PRODUCT LIST PUBLISH
                                     </button>
                                   ) : (
                                     <button
@@ -3040,8 +3020,7 @@ export default function Dashboard() {
               )}
               {view === "Calendar" &&
                 isAdmin &&
-                preview.status === "Scheduled" &&
-                !preview.productQueueId && (
+                preview.status === "Scheduled" && (
                   <button
                     className="secondary"
                     onClick={() => {
@@ -3092,7 +3071,7 @@ export default function Dashboard() {
             <p>{completion?.title}</p>
             <p>
               {completion?.productQueueId
-                ? `Paste the live ${completion.platform} link to mark this Product List item as Published.`
+                ? `Paste the live ${completion.platform} link to mark this Product List item as Posted.`
                 : `Paste the live ${completion?.platform} link to move this scheduled post into Published history and Team Pulse.`}
             </p>
             <label>

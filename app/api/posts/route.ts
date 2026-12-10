@@ -230,7 +230,7 @@ export async function POST(request: NextRequest) {
       data.workflowStatus === "Denied"
         ? "Denied"
         : data.status === "Published"
-          ? "Published"
+          ? "Posted"
           : data.status === "Scheduled"
             ? "Scheduled"
             : data.workflowStatus === "Approved"
